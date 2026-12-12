@@ -1,0 +1,65 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (must match VERSION in SkyBrief/account.py)"
+        default: "0.6.0"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: SkyBrief
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Version
+        id: v
+        shell: bash
+        run: |
+          V="${{ github.event.inputs.version }}"
+          [ -z "$V" ] && V="${GITHUB_REF_NAME#v}"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Check the app version matches
+        shell: bash
+        run: grep -q "VERSION = \"${{ steps.v.outputs.version }}\"" account.py || (echo "Set VERSION in account.py to ${{ steps.v.outputs.version }}" && exit 1)
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+      - name: Tests
+        run: python -m pytest tests -q
+      - name: Build SkyBrief.exe
+        run: pyinstaller packaging/skybrief.spec --noconfirm --distpath dist --workpath build
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" packaging\installer.iss
+      - name: Source zip and checksums
+        shell: bash
+        run: |
+          V=${{ steps.v.outputs.version }}
+          git archive --format=zip --prefix=SkyBrief/ -o dist/SkyBrief-$V-source.zip HEAD:SkyBrief
+          cd dist
+          sha256sum SkyBrief-Setup-$V.exe SkyBrief-$V-source.zip > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            SkyBrief/dist/SkyBrief-Setup-${{ steps.v.outputs.version }}.exe
+            SkyBrief/dist/SkyBrief-${{ steps.v.outputs.version }}-source.zip
+            SkyBrief/dist/SHA256SUMS.txt
+          body_path: SkyBrief/CHANGELOG.md
