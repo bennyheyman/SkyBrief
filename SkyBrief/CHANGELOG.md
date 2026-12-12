@@ -28,6 +28,16 @@ First public release. Free.
 - Bug reports include the end of the log, with keys and codes removed. No account needed.
 - Safer local server: other websites can't send commands to SkyBrief.
 
+**Desktop app**
+- SkyBrief opens in its own window (not a browser tab). Closing it keeps SkyBrief in the tray for the MSFS tablet and copilot; Quit is in the tray menu.
+- No OpenAI needed: speech recognition runs free on your PC. Anthropic powers the ATC listener and assistant; OpenAI is optional for a more natural voice.
+- Clearance requests go to whoever covers your airport (Delivery, Ground, Tower, Approach, then Center), and controller notes show with each controller.
+- Themed installer.
+
+**Setup from source**
+- start.bat works with brand-new Python versions (like 3.15): it prefers Python 3.13/3.12/3.11 if installed, installs the essentials first, and turns off only the extras that aren't available yet instead of failing. Later starts skip setup.
+- Uses pygame-ce (a drop-in replacement for pygame) because it supports new Python versions sooner.
+
 **Tested hard**
 - Every part of SkyBrief was stress-tested 90 times with varied inputs before release (see the Setup Packet). Fixes from that:
   - Weather: US visibility like "1 1/2SM", "P6SM" and automatic cloud groups ("OVC004///") are read correctly.

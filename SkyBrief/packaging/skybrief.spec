@@ -10,8 +10,8 @@ datas = [
     (os.path.join(ROOT, "aircraft"), "aircraft"),
     (os.path.join(ROOT, "msfs"), "msfs"),
 ]
-binaries, hiddenimports = [], ["pyttsx3.drivers", "pyttsx3.drivers.sapi5", "comtypes.stream", "waitress", "diagnostics", "demo", "msfs_setup"]
-for pkg in ("vosk", "SimConnect", "pyaudiowpatch", "webrtcvad", "pygame", "pystray", "keyboard", "sounddevice"):
+binaries, hiddenimports = [], ["pyttsx3.drivers", "pyttsx3.drivers.sapi5", "comtypes.stream", "waitress", "diagnostics", "demo", "msfs_setup", "desktop", "local_stt", "samples", "clr"]
+for pkg in ("vosk", "SimConnect", "pyaudiowpatch", "webrtcvad", "pygame", "pystray", "keyboard", "sounddevice", "webview", "clr_loader", "pythonnet", "faster_whisper", "ctranslate2", "tokenizers", "av"):
     try:
         d, b, h = collect_all(pkg)
         datas += d; binaries += b; hiddenimports += h

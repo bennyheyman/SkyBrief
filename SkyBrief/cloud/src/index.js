@@ -1,3 +1,4 @@
+import { discordInteraction } from "./discord.js";
 // SkyBrief cloud API (free): optional accounts, logbook sync, leaderboard, checklist library,
 // bug reports and the update feed. AI features run on each pilot's own keys, not through here.
 // The website in ../public is served by the same Worker.
@@ -301,8 +302,16 @@ const ROUTES = [
 ];
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (req.method === "POST" && url.pathname === "/discord/interactions") {
+      try {
+        return await discordInteraction(req, env, ctx, rateLimit);
+      } catch (e) {
+        console.error(e);
+        return new Response("Error", { status: 500 });
+      }
+    }
     for (const [method, path, fn] of ROUTES) {
       if (req.method !== method) continue;
       const m = typeof path === "string" ? (url.pathname === path ? [] : null) : url.pathname.match(path);

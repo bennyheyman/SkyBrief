@@ -7,6 +7,7 @@ vPilot button (joystick or keyboard, the same one you use in vPilot): SkyBrief r
   transmission too, so the ATC listener can check your readback. vPilot still handles the radio.
 """
 import io
+import logging
 import json
 import os
 import queue
@@ -38,10 +39,11 @@ on_readback = None   # function(wav_bytes, seconds) for the vPilot button
 def _ensure_model():
     if os.path.isdir(MODEL_DIR):
         return MODEL_DIR
-    status["state"] = "downloading speech model"
-    r = requests.get(MODEL_URL, timeout=300)
+    status["note"] = "Downloading the offline speech model (40 MB, one time). Buttons already work."
+    r = requests.get(MODEL_URL, timeout=600)
     r.raise_for_status()
     zipfile.ZipFile(io.BytesIO(r.content)).extractall(paths.DATA)
+    status["note"] = ""
     return MODEL_DIR
 
 
@@ -158,24 +160,59 @@ def _keyboard_hook():
     keyboard.hook(on_event)
 
 
+def _speech_engine():
+    """Offline Vosk if it's installed; otherwise Whisper (free on this PC, or your OpenAI key)."""
+    try:
+        from vosk import Model, SetLogLevel
+        SetLogLevel(-1)
+        return ("vosk", Model(_ensure_model()))
+    except ImportError:
+        pass
+    except Exception as e:
+        status["error"] = f"Couldn't load the offline speech model ({e}); using the other speech recognition instead."
+    return ("ai", None)
+
+
+def _hear(engine, audio):
+    kind, model = engine
+    if kind == "vosk":
+        return _recognize(model, audio)
+    import ai
+    try:
+        return ai.transcribe(to_wav(audio), len(audio) / 32000, prompt="Pilot commands like: gear down, flaps fifteen, heading two seven zero, climb and maintain one one thousand, "
+                             "squawk four five two one, tune com one standby one two four point three five, autopilot on.").strip()
+    except Exception as e:
+        status["error"] = f"Speech recognition: {e}"
+        return ""
+
+
 def _loop():
+    # SDL only reports joystick buttons to the app in front unless told otherwise, and MSFS is in front.
+    os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
+    os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     try:
         import pygame
-        from vosk import Model, SetLogLevel
-        import sounddevice  # noqa: F401
-    except ImportError as e:
-        status.update(state="off", error=f"Voice commands need extra packages: {e.name}. Run start.bat again.")
+    except ImportError:
+        status.update(state="off", vp_state="off", error="Joystick buttons need the pygame-ce package. Run start.bat again.")
         return
-    SetLogLevel(-1)
+    # Buttons start working right away; the offline speech model (40 MB the first time) loads in the background.
+    engine = ["ai", None]
+
+    def load_speech():
+        kind, model = _speech_engine()
+        engine[0], engine[1] = kind, model
+        if status["state"] == "downloading speech model":
+            status["state"] = "ready"
+    threading.Thread(target=load_speech, daemon=True).start()
     try:
-        model = Model(_ensure_model())
-    except Exception as e:
-        status.update(state="off", error=f"Couldn't load the speech model: {e}")
-        return
+        import sounddevice  # noqa: F401
+    except Exception:
+        status["error"] = "Microphone package missing, so voice commands are off (buttons still work). Run start.bat again."
     pygame.init()
     pygame.joystick.init()
     threading.Thread(target=_keyboard_hook, daemon=True).start()
     sticks, rec, held = {}, _Recorder(), False
+    logging.info("Push-to-talk ready; %d controller(s) connected", pygame.joystick.get_count())
     status.update(state="ready", vp_state="ready", error="")
     while True:
         for i in range(pygame.joystick.get_count()):
@@ -183,6 +220,7 @@ def _loop():
                 j = pygame.joystick.Joystick(i)
                 j.init()
                 sticks[i] = j
+                logging.info("Controller found: %s (%d buttons)", j.get_name(), j.get_numbuttons() if hasattr(j, "get_numbuttons") else -1)
         for ev in pygame.event.get():
             if ev.type not in (pygame.JOYBUTTONDOWN, pygame.JOYBUTTONUP):
                 continue
@@ -213,7 +251,7 @@ def _loop():
                 held = False
                 status["state"] = "thinking"
                 audio, secs = rec.stop()
-                text = _recognize(model, audio)
+                text = _hear(engine, audio) if secs > 0.3 else ""
                 status.update(state="ready", last_heard=text)
                 if on_text and secs > 0.3:
                     threading.Thread(target=on_text, args=(text, to_wav(audio), secs), daemon=True).start()

@@ -10,3 +10,4 @@ cloud/.dev.vars
 cloud/package-lock.json
 msfs/skybrief-ingamepanel/Build/Packages/
 msfs/skybrief-ingamepanel/Build/_PackageInt/
+cloud/deploy-log.txt

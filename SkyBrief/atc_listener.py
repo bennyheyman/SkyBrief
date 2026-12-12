@@ -3,7 +3,7 @@
 How it works
 1. Captures what your headset plays (Windows WASAPI loopback), which includes vPilot's radio.
 2. Finds speech (WebRTC voice detection) and skips anything said while the copilot is talking.
-3. Transcribes each transmission (OpenAI, with your key), keeps only calls that
+3. Transcribes each transmission (free Whisper on your PC, or OpenAI), keeps only calls that
    sound like your callsign, and pulls out the instructions (Claude).
 4. When you read back on vPilot, compares your readback with the instruction. If it matches,
    sets the squawk, altitude, heading, speed and next frequency (COM1 standby). Mismatches are

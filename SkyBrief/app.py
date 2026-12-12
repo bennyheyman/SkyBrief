@@ -13,10 +13,13 @@ import threading
 import time
 import webbrowser
 
+import requests
+
 from flask import Flask, jsonify, request, send_from_directory
 
 import account
 import ai
+import local_stt
 import assistant
 import atc_listener
 import callouts
@@ -179,6 +182,7 @@ def _apply_hoppie():
 
 def _apply_ai():
     ai.keys.update(anthropic=(config.get("anthropic_key") or "").strip(), openai=(config.get("openai_key") or "").strip())
+    local_stt.load_in_background()
     ai.models.update(chat=config.get("ai_model_chat") or "claude-haiku-5-5", stt=config.get("ai_model_stt") or "whisper-1",
                      tts=config.get("ai_model_tts") or "tts-1")
 
@@ -294,6 +298,12 @@ def err(msg, code=400):
 @app.get("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
+
+
+@app.post("/api/window/show")
+def window_show():
+    import desktop
+    return jsonify(ok=desktop.show())
 
 
 @app.get("/api/ping")
@@ -844,8 +854,15 @@ def _serve(host, port):
         app.run(host=host, port=port, debug=False, threaded=True)
 
 
-def _tray(url):
-    """A tray icon (installed app): open SkyBrief, or quit. Returns False if the tray isn't available."""
+def _open_ui(url):
+    import desktop
+    if not desktop.show():
+        webbrowser.open(url)
+
+
+def _tray(url, detached=False):
+    """A tray icon: open SkyBrief, or quit. Returns False if the tray isn't available.
+    detached=True runs it alongside the desktop window (which needs the main thread)."""
     try:
         import pystray
         from PIL import Image, ImageDraw
@@ -856,8 +873,15 @@ def _tray(url):
     d.rectangle([6, 14, 30, 50], fill=(62, 224, 127, 255))
     d.rectangle([34, 14, 58, 50], fill=(255, 92, 230, 255))
     icon = pystray.Icon("SkyBrief", img, "SkyBrief", menu=pystray.Menu(
-        pystray.MenuItem("Open SkyBrief", lambda: webbrowser.open(url), default=True),
-        pystray.MenuItem("Quit", lambda: (icon.stop(), os._exit(0)))))
+        pystray.MenuItem("Open SkyBrief", lambda: _open_ui(url), default=True),
+        pystray.MenuItem("Quit", lambda: (icon.stop(), __import__("desktop").quit_app()))))
+    if detached:
+        try:
+            icon.run_detached()
+            return True
+        except Exception:
+            logging.warning("Tray icon unavailable", exc_info=True)
+            return False
     icon.run()
     return True
 
@@ -867,7 +891,8 @@ def main():
     ap.add_argument("--demo", action="store_true", help="use a sample flight and sample VATSIM data")
     ap.add_argument("--lan", action="store_true", help="allow other devices on your network to open it")
     ap.add_argument("--port", type=int, default=5180)
-    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--no-browser", action="store_true", help="don't open any window (just run in the background)")
+    ap.add_argument("--browser", action="store_true", help="use your web browser instead of SkyBrief's own window")
     ap.add_argument("--no-tray", action="store_true", help="don't show a tray icon")
     ap.add_argument("--msfs", nargs="+", metavar="CMD", help="install | autostart on|off | status (then exit)")
     a = ap.parse_args()
@@ -879,7 +904,12 @@ def main():
     url = f"http://127.0.0.1:{a.port}"
     if _already_running(a.port):
         if not a.no_browser:
-            webbrowser.open(url)
+            try:   # bring the running SkyBrief's window forward; otherwise open the browser
+                shown = requests.post(url + "/api/window/show", headers={"X-SkyBrief": "1"}, timeout=3).json().get("ok")
+            except Exception:
+                shown = False
+            if not shown:
+                webbrowser.open(url)
         return
 
     _setup_log()
@@ -911,15 +941,44 @@ def main():
 
     host = "0.0.0.0" if a.lan else "127.0.0.1"
     SERVE["lan"] = a.lan
+    import desktop
+    use_window = not a.no_browser and not a.browser and desktop.available()
+    print(f"SkyBrief {account.VERSION} running at {url}" + ("" if paths.FROZEN else "  (Ctrl+C to quit)"))
+    if use_window:
+        # SkyBrief's own window: the server runs alongside; the window needs the main thread
+        threading.Thread(target=_serve, args=(host, a.port), daemon=True).start()
+        _wait_for_server(url)
+        tray = False if a.no_tray else _tray(url, detached=True)
+        try:
+            desktop.run(url, tray_running=tray)
+        except Exception:
+            logging.exception("SkyBrief's window couldn't open; using the browser instead")
+            webbrowser.open(url)
+            if tray:
+                threading.Event().wait()
+        else:
+            if tray and not desktop._win["quitting"]:
+                threading.Event().wait()      # window loop ended but the tray is still up
+        os._exit(0)
     if not a.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    print(f"SkyBrief {account.VERSION} running at {url}" + ("" if paths.FROZEN else "  (Ctrl+C to quit)"))
     if paths.FROZEN and not a.no_tray:
         threading.Thread(target=_serve, args=(host, a.port), daemon=True).start()
         if _tray(url):
             return
         threading.Event().wait()  # no tray available: keep serving
     _serve(host, a.port)
+
+
+def _wait_for_server(url, seconds=10):
+    import time as _t
+    end = _t.time() + seconds
+    while _t.time() < end:
+        try:
+            if requests.get(url + "/api/ping", timeout=1).ok:
+                return
+        except Exception:
+            _t.sleep(0.2)
 
 
 if __name__ == "__main__":

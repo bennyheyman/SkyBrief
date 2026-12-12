@@ -48,3 +48,27 @@ npm run dev        # http://127.0.0.1:8787
 | `/api/logbook` | Logbook sync |
 | `/api/leaderboard`, `/api/checklists` | Community pages |
 | `/api/bugs`, `/api/update` | In-app bug reports and the update feed |
+
+## Discord helper bot (/ask)
+
+Pilots type `/ask How do I set my push-to-talk button?` in your Discord, and the bot answers from SkyBrief's guide
+(`src/knowledge.js`, built from the README) using Claude. It runs inside this same Worker, so there's nothing else to host.
+It costs a fraction of a cent per question on your Anthropic key, and each person is limited to 10 questions an hour.
+
+1. **Create the bot:** go to discord.com/developers/applications → **New Application** → name it "SkyBrief Helper".
+   Upload `docs/brand/skybrief-discord-icon.png` as its icon.
+2. On **General Information**, copy the **Application ID** and **Public Key**.
+3. On **Bot**, click **Reset Token** and copy the token (you only need it for step 6; don't share it).
+4. Give the Worker its secrets (in the `cloud` folder):
+   ```
+   npx wrangler secret put DISCORD_PUBLIC_KEY
+   npx wrangler secret put DISCORD_APP_ID
+   npx wrangler secret put ANTHROPIC_API_KEY
+   npx wrangler deploy
+   ```
+5. Back on **General Information**, set **Interactions Endpoint URL** to `https://YOUR-SITE/discord/interactions` and Save.
+   Discord checks it straight away; it saves only if the Worker answers correctly.
+6. Register the command once: `set DISCORD_APP_ID=...` and `set DISCORD_BOT_TOKEN=...`, then `node scripts/register-discord.mjs`.
+7. Invite it: **OAuth2 → URL Generator**, tick `applications.commands`, open the link and pick your server.
+
+Updated the guide? The bot answers from `src/knowledge.js`; regenerate it from the README and deploy again.

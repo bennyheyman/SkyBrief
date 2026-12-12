@@ -24,7 +24,7 @@ DATA = paths.DATA
 STATE_PATH = paths.data("account.json")
 VERSION = "0.6.0"
 
-DEFAULT_CLOUD = "https://skybrief.app"   # change to your domain
+DEFAULT_CLOUD = "https://skybrief.bennyeheyman.workers.dev"   # your Cloudflare site (change if you get your own domain)
 
 state = {"token": "", "email": ""}
 cloud_url = DEFAULT_CLOUD

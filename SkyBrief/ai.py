@@ -1,10 +1,13 @@
-"""AI features with your own API keys: Claude (Anthropic) for the assistant and reading ATC calls,
-OpenAI for speech-to-text and the natural voice. Requests go straight from your PC to those
+"""AI features with your own API keys: Claude (Anthropic) for the assistant and reading ATC calls.
+Speech recognition runs free on your PC (local_stt); an OpenAI key is optional, for the natural voice
+or as a fallback while the free speech model is still downloading. Requests go straight from your PC to those
 companies; SkyBrief's server never sees them. You pay them directly, usually a few cents per flight.
 
 Get keys at console.anthropic.com and platform.openai.com, and set a monthly spend limit there.
 """
 import requests
+
+import local_stt
 
 keys = {"anthropic": "", "openai": ""}
 models = {"chat": "claude-haiku-5-5", "stt": "whisper-1", "tts": "tts-1"}
@@ -14,7 +17,8 @@ usage = {"chat_in": 0, "chat_out": 0, "stt_seconds": 0.0, "tts_chars": 0}
 def ready():
     """Which AI features can run with the keys you've entered."""
     a, o = bool(keys["anthropic"]), bool(keys["openai"])
-    return {"assistant": a, "listener": a and o, "voice": o, "speech": a and o, "any": a or o, "all": a and o}
+    hear = o or local_stt.installed()          # free on-PC recognition counts
+    return {"assistant": a, "listener": a and hear, "voice": o, "speech": hear, "any": a or o, "all": a and hear}
 
 
 def _err(r, who):
@@ -46,8 +50,16 @@ def chat(system, messages, max_tokens=600):
 
 
 def transcribe(wav_bytes, seconds, prompt=""):
+    """Free on-PC Whisper first; your OpenAI key only if that isn't available yet."""
+    if local_stt.ready():
+        return local_stt.transcribe(wav_bytes, prompt)
     if not keys["openai"]:
-        raise RuntimeError("Add your OpenAI API key in Settings → AI features for speech recognition.")
+        if local_stt.installed():
+            failed = local_stt.status() == "error"
+            local_stt.load_in_background()          # (re)try
+            raise RuntimeError("Couldn't download the free speech model; check your internet. Trying again now." if failed else
+                               "The free speech model is still downloading (one time, about 140 MB). Try again in a minute.")
+        raise RuntimeError("Speech recognition needs the free offline package (run start.bat again) or an OpenAI key.")
     r = requests.post("https://api.openai.com/v1/audio/transcriptions", timeout=45,
                       headers={"authorization": f"Bearer {keys['openai']}"},
                       files={"file": ("audio.wav", wav_bytes, "audio/wav")},

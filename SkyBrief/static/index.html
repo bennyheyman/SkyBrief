@@ -235,7 +235,7 @@
       <textarea id="bug-text" placeholder="What happened, and what were you doing? The end of SkyBrief's log is attached." style="width:100%;min-height:120px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px"></textarea>
       <div class="row" style="margin-top:8px"><button id="bug-send" style="flex:0 0 auto">Send report</button><button id="logs-open" style="flex:0 0 auto">Open log folder</button><span class="hint" id="bug-msg"></span></div>
       <div class="hint">Keys, codes and passwords are removed from the log before it's sent. No account needed.</div>
-      <div class="hint">You can also ask on the SkyBrief Discord or email support@skybrief.app.</div>
+      <div class="hint">You can also open a ticket in #help on the SkyBrief Discord.</div>
     </div>
   </div>
   <div class="grid">
@@ -261,10 +261,10 @@
     </div>
     <div class="card">
       <h3>AI features <span class="pill">Your own keys</span></h3>
-      <div class="hint">The ATC listener, assistant, natural speech and natural voice use your own API keys. You pay the AI companies directly, usually a few cents per flight. Set a monthly spend limit on their sites.</div>
+      <div class="hint">The ATC listener and assistant use your own Anthropic key: you pay Anthropic directly, usually a few cents per flight. Speech recognition runs free on this PC. OpenAI is optional, only for a more natural copilot voice.</div>
       <label>Anthropic API key (assistant, reading ATC calls) · <a href="https://console.anthropic.com/settings/keys" target="_blank">get one</a></label>
       <input id="s-akey" type="password" autocomplete="off">
-      <label>OpenAI API key (speech recognition, natural voice) · <a href="https://platform.openai.com/api-keys" target="_blank">get one</a></label>
+      <label>OpenAI API key (optional: natural voice) · <a href="https://platform.openai.com/api-keys" target="_blank">get one</a></label>
       <input id="s-okey" type="password" autocomplete="off">
       <div class="row" style="margin-top:8px"><button id="s-keysave" style="flex:0 0 auto">Save keys</button><button id="s-keytest" style="flex:0 0 auto">Test keys</button></div>
       <div class="hint" id="s-keymsg">Keys stay on this PC.</div>
@@ -331,9 +331,9 @@
 
     <div class="wz-step" data-step="5">
       <h2>AI features (optional)</h2>
-      <p>The ATC listener, readback check, assistant and natural voice use your own API keys. You pay the AI companies directly, usually a few cents per flight. Set a monthly spend limit on their sites.</p>
+      <p>The ATC listener, readback check and assistant use your own Anthropic key. You pay Anthropic directly, usually a few cents per flight; set a monthly spend limit on their site. Speech recognition runs free on your PC.</p>
       <label>Anthropic API key · <a href="https://console.anthropic.com/settings/keys" target="_blank">get one</a></label><input id="wz-akey" type="password" autocomplete="off" placeholder="sk-ant-…">
-      <label>OpenAI API key · <a href="https://platform.openai.com/api-keys" target="_blank">get one</a></label><input id="wz-okey" type="password" autocomplete="off" placeholder="sk-…">
+      <label>OpenAI API key (optional, natural voice only) · <a href="https://platform.openai.com/api-keys" target="_blank">get one</a></label><input id="wz-okey" type="password" autocomplete="off" placeholder="sk-…">
       <div class="hint">Keys stay on this PC. Skip this to use SkyBrief without AI.</div>
     </div>
 

@@ -6,16 +6,16 @@ compatibility_date = "2026-11-01"
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/auth/*"]
+run_worker_first = ["/api/*", "/auth/*", "/discord/*"]
 not_found_handling = "404-page"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "skybrief"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "abd98029-fb16-488f-9130-29589e38118d"
 
 [vars]
-SITE_URL = "https://skybrief.app"
+SITE_URL = "https://skybrief.bennyeheyman.workers.dev"
 LATEST_VERSION = "0.6.0"
 LATEST_URL = ""                             # source zip (people running start.bat)
 LATEST_SHA256 = ""
@@ -25,3 +25,4 @@ LATEST_NOTES = ""
 
 # Secrets (set with: npx wrangler secret put NAME)
 # GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (for Google sign-in), DISCORD_BUG_WEBHOOK (optional)
+# Discord /ask helper bot (optional): DISCORD_PUBLIC_KEY, DISCORD_APP_ID, ANTHROPIC_API_KEY

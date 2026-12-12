@@ -23,10 +23,13 @@ OPTIONAL = [
     ("ATC listener speech detection (better accuracy)", ["webrtcvad-wheels>=2.0.11"]),
     ("Keyboard push-to-talk", ["keyboard>=0.13.5"]),
     ("Tray icon", ["pystray>=0.19", "Pillow>=10"]),
+    ("SkyBrief's own app window (otherwise it opens in your browser)", ["pywebview>=5"]),
+    ("Free speech recognition on your PC (ATC listener, voice commands)",
+     ["ctranslate2>=4", "tokenizers>=0.15", "av>=11", "huggingface_hub>=0.20", "numpy>=1.26", "@nodeps", "faster-whisper>=1.0"]),
 ]
 
 
-SETUP_VERSION = 2   # bump to make everyone's setup run again
+SETUP_VERSION = 4   # bump to make everyone's setup run again
 
 
 def fingerprint():
@@ -58,8 +61,14 @@ def main():
     off = []
     for name, pkgs in OPTIONAL:
         print(f"{name}...")
+        if "@nodeps" in pkgs:      # faster-whisper lists onnxruntime, which it doesn't need here and isn't out for every Python yet
+            i = pkgs.index("@nodeps")
+            ok = pip(["--only-binary=:all:"] + pkgs[:i]) and pip(["--only-binary=:all:", "--no-deps"] + pkgs[i + 1:])
+            if not ok:
+                off.append(name)
+            continue
         # ready-made packages first; if one isn't, allow building the small pure-Python ones (vosk needs "srt")
-        if not pip(["--only-binary=:all:"] + pkgs) and not pip(["--only-binary=numpy,pygame-ce,PyAudioWPatch,Pillow,webrtcvad-wheels"] + pkgs):
+        if not pip(["--only-binary=:all:"] + pkgs) and not pip(["--only-binary=numpy,pygame-ce,PyAudioWPatch,Pillow,webrtcvad-wheels,pythonnet,cffi"] + pkgs):
             off.append(name)
 
     with open(MARKER, "w") as f:

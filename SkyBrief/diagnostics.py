@@ -164,15 +164,23 @@ def check_ptt(cfg):
 
 
 def check_ai():
+    import local_stt
     r = ai.ready()
-    if not r["any"]:
-        return _r("ai", "AI features", "off", "No AI keys entered.",
-                  "Optional. Add your own Anthropic and OpenAI keys in Settings → AI features for the ATC listener and assistant.")
-    have = [n for n, k in (("Anthropic", ai.keys.get("anthropic")), ("OpenAI", ai.keys.get("openai"))) if k]
-    if not r["all"]:
-        return _r("ai", "AI features", "warn", f"Only the {have[0]} key is set, so some AI features are off.",
-                  "Add the other key, then press Test keys.")
-    return _r("ai", "AI features", "ok", "Both keys entered. Press Test keys in Settings → AI features to confirm they work.")
+    if not ai.keys.get("anthropic"):
+        return _r("ai", "AI features", "off", "No Anthropic key entered.",
+                  "Optional. Add your Anthropic key in Settings → AI features for the ATC listener and assistant.")
+    st = local_stt.status()
+    if st == "ready":
+        return _r("ai", "AI features", "ok", "Anthropic key entered, and free speech recognition is running on this PC.")
+    if st == "downloading":
+        return _r("ai", "AI features", "ok", "Anthropic key entered. The free speech model is downloading (one time, about 140 MB).")
+    if st == "error":
+        return _r("ai", "AI features", "warn", "The free speech model couldn't download.",
+                  "Check your internet connection, then restart SkyBrief. It downloads once (about 140 MB).")
+    if r["listener"]:
+        return _r("ai", "AI features", "ok", "Anthropic key entered. Speech recognition uses your OpenAI key.")
+    return _r("ai", "AI features", "warn", "The ATC listener needs speech recognition, which isn't installed.",
+              "Close SkyBrief and run start.bat again to install the free speech recognition. No OpenAI key needed.")
 
 
 def check_disk():

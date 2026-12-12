@@ -9,8 +9,8 @@ AppId={{6B1E5F2A-3C47-4E8B-9D21-3A5B9C0E7F41}
 AppName=SkyBrief
 AppVersion={#AppVersion}
 AppPublisher=SkyBrief
-AppPublisherURL=https://skybrief.app
-AppSupportURL=https://skybrief.app/setup.html#faq
+AppPublisherURL=https://skybrief.bennyeheyman.workers.dev
+AppSupportURL=https://skybrief.bennyeheyman.workers.dev/setup.html#faq
 DefaultDirName={localappdata}\Programs\SkyBrief
 DefaultGroupName=SkyBrief
 PrivilegesRequired=lowest
@@ -22,6 +22,9 @@ UninstallDisplayIcon={app}\SkyBrief.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; SkyBrief artwork (made by packaging/make_installer_art.py); Inno picks the size for the screen's scaling
+WizardImageFile=installer-art\wizard-100.bmp,installer-art\wizard-150.bmp,installer-art\wizard-200.bmp
+WizardSmallImageFile=installer-art\header-100.bmp,installer-art\header-150.bmp,installer-art\header-200.bmp
 CloseApplications=yes
 RestartApplications=no
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -29,7 +32,7 @@ ArchitecturesAllowed=x64compatible
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
-Name: "msfs"; Description: "Add SkyBrief to MSFS 2024 (EFB app, toolbar button, start with the sim)"; GroupDescription: "Flight Simulator:"
+Name: "msfs"; Description: "Add SkyBrief to MSFS 2024 (EFB tablet app, start with the sim)"; GroupDescription: "Flight Simulator:"
 
 [Files]
 Source: "..\dist\SkyBrief\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -43,6 +46,13 @@ Name: "{autodesktop}\SkyBrief"; Filename: "{app}\SkyBrief.exe"; Tasks: desktopic
 Filename: "{app}\SkyBrief.exe"; Parameters: "--msfs install"; StatusMsg: "Adding SkyBrief to MSFS 2024..."; Flags: runhidden waituntilterminated; Tasks: msfs
 Filename: "{app}\SkyBrief.exe"; Parameters: "--msfs autostart on"; Flags: runhidden waituntilterminated; Tasks: msfs
 Filename: "{app}\SkyBrief.exe"; Description: "Start SkyBrief"; Flags: nowait postinstall
+
+[Messages]
+WelcomeLabel1=Welcome aboard SkyBrief
+WelcomeLabel2=SkyBrief is your free copilot for Microsoft Flight Simulator 2024: plain-English briefings from SimBrief, live VATSIM ATC and clearances, spoken callouts, voice commands, checklists and a logbook that grades your landings.%n%nThis will install [name/ver] on your computer. Close MSFS before continuing.
+FinishedHeadingLabel=You're cleared for departure
+FinishedLabel=SkyBrief is installed. A short setup runs the first time you open it, then a quick tour shows you around.%n%nHave a good flight.
+ClickFinish=Click Finish to close Setup.
 
 [UninstallRun]
 Filename: "{app}\SkyBrief.exe"; Parameters: "--msfs autostart off"; Flags: runhidden waituntilterminated; RunOnceId: "SkyBriefAutostartOff"

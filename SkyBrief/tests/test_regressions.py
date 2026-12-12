@@ -127,3 +127,41 @@ def test_offline_airport_lookup_doesnt_crash(monkeypatch):
     vatspy._failed_at[0] = 0
     assert logbook.nearest_airport(32.7, -117.2) is None
     assert vatspy.center_boundaries("LAX_CTR") == [] and vatspy.firs_along([(32, -117)]) == []
+
+
+def test_clearance_goes_to_whoever_covers_the_airport(monkeypatch, tmp_path):
+    import vatsim
+    import vatspy
+    monkeypatch.setattr(vatspy, "_loaded", True)
+    monkeypatch.setattr(vatspy, "airports", {
+        "KVNY": {"name": "Van Nuys", "lat": 34.2098, "lon": -118.49, "iata": "VNY", "fir": "KZLA"},
+        "KLAX": {"name": "Los Angeles Intl", "lat": 33.9425, "lon": -118.4081, "iata": "LAX", "fir": "KZLA"},
+        "KSFO": {"name": "San Francisco Intl", "lat": 37.619, "lon": -122.375, "iata": "SFO", "fir": "KZOA"}})
+    box = {"type": "Feature", "properties": {"id": "KZLA"}, "geometry": {"type": "Polygon",
+           "coordinates": [[[-121, 32], [-114, 32], [-114, 37.5], [-121, 37.5], [-121, 32]]]}}
+    monkeypatch.setattr(vatspy, "boundaries", {"KZLA": box})
+    monkeypatch.setattr(vatspy, "_bbox", {"KZLA": (-121, 32, -114, 37.5)})
+    monkeypatch.setattr(vatspy, "_fir_by_prefix", {"LAX": ["KZLA"], "KZLA": ["KZLA"]})
+    monkeypatch.setattr(vatspy, "_fir_names", {"KZLA": "Los Angeles"})
+    monkeypatch.setattr(vatsim, "_iata", {})
+
+    def c(cs, fac, f="133.000"):
+        return {"callsign": cs, "facility": fac, "frequency": f, "name": "Jane Controller"}
+    ctr, app_, twr, gnd = c("LAX_CTR", 6, "125.800"), c("LAX_APP", 5, "124.300"), c("VNY_TWR", 4, "119.300"), c("VNY_GND", 3, "121.700")
+    sfo = c("SFO_TWR", 4)
+    pick = lambda *cs: vatsim.clearance_from("KVNY", {"controllers": list(cs)})  # noqa: E731
+    assert pick(ctr, sfo)["radio_name"] == "Los Angeles Center"            # only LA Center on: ask the Center
+    assert pick(ctr, app_)["radio_name"] == "Los Angeles Approach"         # approach nearby comes before Center
+    assert pick(ctr, app_, twr)["radio_name"] == "Van Nuys Tower"          # local controller first
+    assert pick(ctr, twr, gnd)["radio_name"] == "Van Nuys Ground"          # Ground before Tower
+    assert pick(sfo) is None                                               # nobody covers Van Nuys: Unicom
+    assert "Jane" not in pick(ctr)["radio_name"]                           # never the controller's own name
+
+
+def test_hoppie_station_from_controller_notes():
+    from vatsim import hoppie_station as h
+    assert h("PDC via Hoppie: KLAX") == "KLAX"
+    assert h("CPDLC logon KZLA. Stream at twitch.tv/atcguy") == "KZLA"
+    assert h("PDC available via Hoppie, use KSAN") == "KSAN"
+    assert h("For PDC use code KVNY please") == "KVNY"
+    assert h("Stream me on twitch!") == "" and h("Feedback at vatusa.net") == ""
