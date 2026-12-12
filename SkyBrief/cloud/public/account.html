@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your account · SkyBrief</title><link rel="icon" type="image/png" href="/favicon.png">
+<meta property="og:title" content="SkyBrief: your free copilot for MSFS 2024">
+<meta property="og:description" content="Briefings, VATSIM ATC and live map, clearances, callouts, checklists, a voice copilot and an automatic logbook. Free.">
+<meta property="og:image" content="/img/briefing.jpg">
+<meta name="theme-color" content="#0b0f14">
+<link rel="stylesheet" href="/style.css"></head>
+<body>
+<div class="wrap" style="padding-top:36px">
+  <div id="out" class="card" style="display:none">
+    <h2>Your SkyBrief account</h2>
+    <p class="sub">Optional and free. It backs up your logbook, puts your landings on the leaderboard, and lets you share checklists.</p>
+    <a class="btn primary" href="/login.html">Sign in</a> <a class="btn" href="/login.html?mode=register">Create account</a>
+  </div>
+  <div id="in" style="display:none">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px">
+      <h2 style="margin:0;flex:1">Your account</h2><span class="mono" id="email"></span><button class="btn" id="logout">Sign out</button>
+    </div>
+    <div class="card" id="linked" style="display:none;border-color:var(--green);margin-bottom:16px"><b class="okmsg">SkyBrief on your PC is signed in.</b> You can close this tab.</div>
+    <div class="grid">
+      <div class="card">
+        <h3>Public pilot name</h3>
+        <p>Shown on the landing leaderboard and on checklists you share. Leave it empty to stay private.</p>
+        <div style="display:flex;gap:8px;margin-top:10px"><input id="pname" maxlength="24" placeholder="Pilot name"><button class="btn" id="savename">Save</button></div>
+        <div class="err" id="nameerr"></div>
+      </div>
+      <div class="card">
+        <h3>Download</h3>
+        <p>Get the latest SkyBrief for Windows, then sign in from the app's Settings.</p>
+        <a class="btn primary" href="/setup.html">Download and setup guide</a>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Logbook</h3>
+      <div id="flights"><p>Flights sync here from the app after each landing.</p></div>
+    </div>
+    <p style="margin-top:24px"><button class="btn" id="delete" style="border-color:var(--red);color:var(--red)">Delete my account</button></p>
+  </div>
+</div>
+<script src="/site.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+async function load() {
+  let me;
+  try { me = await api("/api/me"); } catch (e) { $("#out").style.display = ""; return; }
+  $("#in").style.display = "";
+  if (q.get("linked")) $("#linked").style.display = "";
+  $("#email").textContent = me.email;
+  $("#pname").value = me.public_name || "";
+  try {
+    const f = await api("/api/logbook");
+    if (f.flights.length) $("#flights").innerHTML = `<table><tr><th>Date</th><th>Route</th><th>Aircraft</th><th>Landing</th><th>Grade</th></tr>` +
+      f.flights.map((x) => `<tr><td class="mono">${esc((x.takeoff_utc || "").slice(0, 10))}</td><td class="mono">${esc(x.dep)} → ${esc(x.arr)}</td>
+        <td>${esc(x.aircraft)}</td><td class="mono">${x.rate_fpm ?? "-"} fpm</td><td>${x.grade ? `<span class="grade">${esc(x.grade)}</span>` : "-"}</td></tr>`).join("") + "</table>";
+  } catch (e) { /* ignore */ }
+}
+$("#savename").onclick = async () => {
+  $("#nameerr").textContent = "";
+  try { await api("/api/me/name", { name: $("#pname").value }); $("#nameerr").innerHTML = '<span class="okmsg">Saved</span>'; }
+  catch (e) { $("#nameerr").textContent = e.message; }
+};
+$("#logout").onclick = async () => { await api("/api/auth/logout", {}); location.href = "/"; };
+$("#delete").onclick = async () => {
+  if (!confirm("Delete your account, synced logbook and shared checklists? Your logbook on your PC stays.")) return;
+  await api("/api/me/delete", {});
+  location.href = "/";
+};
+load();
+</script>
+</body>
+</html>

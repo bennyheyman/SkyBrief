@@ -1,0 +1,27 @@
+# SkyBrief cloud: website + API on one Cloudflare Worker. See README.md to deploy.
+name = "skybrief"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/auth/*"]
+not_found_handling = "404-page"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "skybrief"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+SITE_URL = "https://skybrief.app"
+LATEST_VERSION = "0.6.0"
+LATEST_URL = ""                             # source zip (people running start.bat)
+LATEST_SHA256 = ""
+LATEST_INSTALLER_URL = ""                   # SkyBrief-Setup-x.y.z.exe (installed app)
+LATEST_INSTALLER_SHA256 = ""
+LATEST_NOTES = ""
+
+# Secrets (set with: npx wrangler secret put NAME)
+# GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (for Google sign-in), DISCORD_BUG_WEBHOOK (optional)

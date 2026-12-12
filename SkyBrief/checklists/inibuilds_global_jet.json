@@ -1,0 +1,127 @@
+{
+  "aircraft": "iniBuilds Global Jet (Global 6000)",
+  "match": ["Global Jet", "Global 6000", "GLEX"],
+  "source": "SkyBrief draft, condensed from community procedures based on the iniBuilds Global Jet Manual v1.0. Sim use only.",
+  "version": 2,
+  "lists": [
+    {"phase": "PREFLIGHT", "name": "Cockpit safety check", "items": [
+      ["Battery", "ON"],
+      ["Windshield heat", "ON"],
+      ["APU", "START"],
+      ["Fire handles", "IN"],
+      ["Hydraulic pumps", "OFF"],
+      ["Nose steer", "OFF"],
+      ["Gear lever", "DOWN"],
+      ["Spoilers", "RETRACTED"],
+      ["Thrust levers", "IDLE"],
+      ["ENG RUN switches", "OFF"],
+      ["Slats/flaps", "IN"],
+      ["Hydraulic pump 3A", "ON"],
+      ["Parking brake", "SET"]
+    ]},
+    {"phase": "PREFLIGHT", "name": "FMS setup", "items": [
+      ["EFB: SimBrief plan, payload and fuel", "LOADED"],
+      ["INIT: nav database and sensors", "CHECKED"],
+      ["FPLN UPLINK, ACTIVATE SEC, EXEC", "DONE"],
+      ["Winds (FPLN WIND REQ)", "LOADED"],
+      ["DEP: runway and SID", "SET"],
+      ["DEST: runway, approach and STAR", "SET"],
+      ["VNAV-THRST", "CHECKED"],
+      ["WT & BAL", "CONFIRMED"],
+      ["DEP PERF", "SENT"]
+    ]},
+    {"phase": "PREFLIGHT", "name": "Before start", "items": [
+      ["Crew oxygen", "CHECKED"],
+      ["Passenger signs", "SET"],
+      ["Doors", "CLOSED"],
+      ["Hydraulic pumps", "CHECKED"],
+      ["Beacon", "ON"],
+      ["Parking brake", "SET"],
+      ["CAS messages", "CHECKED"],
+      ["XPDR / TCAS", "AUTO"]
+    ]},
+    {"phase": "PREFLIGHT", "name": "Engine start", "items": [
+      ["ENG START", "AUTO"],
+      ["ENG RUN switches", "ON"]
+    ]},
+    {"phase": "TAXI_OUT", "name": "After start", "items": [
+      ["AC and DC electrical pages", "CHECKED"],
+      ["Wing and cowl anti-ice", "CHECKED"],
+      ["Slats/flaps", "SET FOR TAKEOFF"],
+      ["Flight controls", "CHECKED"],
+      ["Ground lift dump", "CHECKED"],
+      ["Nose steer", "ARMED"],
+      ["Taxi lights", "ON"]
+    ]},
+    {"phase": "TAXI_OUT", "name": "Taxi", "items": [
+      ["Brakes", "CHECKED"],
+      ["Thrust reversers", "CHECKED"],
+      ["Flight instruments", "CHECKED"],
+      ["Radar", "ON"],
+      ["Flight mode annunciator (press TOGA)", "CHECKED"]
+    ]},
+    {"phase": "TAKEOFF", "name": "Takeoff", "items": [
+      ["Bleeds", "SET FOR TAKEOFF"],
+      ["Anti-ice", "OFF or ON (not AUTO)"],
+      ["Lights", "SET"],
+      ["V-speeds", "CONFIRMED"],
+      ["CAS messages", "CHECKED"],
+      ["Auto thrust", "ARMED"],
+      ["Rotate", "AT VR"],
+      ["Gear", "UP, POSITIVE CLIMB"],
+      ["Slats/flaps", "RETRACT AT VFTO -30 / -10 KT"],
+      ["APU", "OFF"]
+    ]},
+    {"phase": "CLIMB", "name": "Climb", "items": [
+      ["Pressurization", "CHECKED"],
+      ["Landing and taxi lights", "OFF"],
+      ["Altimeter at transition", "STANDARD"]
+    ]},
+    {"phase": "CRUISE", "name": "Cruise", "items": [
+      ["Fuel balance", "MONITORED"],
+      ["System synoptic pages", "MONITORED"]
+    ]},
+    {"phase": "DESCENT", "name": "Descent", "items": [
+      ["Landing elevation", "CHECKED"],
+      ["Autobrake", "SET"],
+      ["FMS landing data", "SET"],
+      ["Navaids", "SET"],
+      ["Altimeter at transition level", "QNH"]
+    ]},
+    {"phase": "APPROACH", "name": "Approach", "items": [
+      ["Flaps 6", "BELOW 225 KT"],
+      ["Flaps 16", "BELOW 210 KT"],
+      ["Gear", "DOWN BELOW 200 KT"],
+      ["Flaps 30", "BELOW 185 KT"]
+    ]},
+    {"phase": "LANDED", "name": "Landing", "items": [
+      ["Thrust levers", "IDLE AT 50 FT"],
+      ["Ground lift dump", "DEPLOYED"],
+      ["Reverse thrust", "AS REQUIRED"],
+      ["Reversers", "STOWED"],
+      ["Autobrake", "DISARMED (BRAKES)"]
+    ]},
+    {"phase": "TAXI_IN", "name": "After landing", "items": [
+      ["Slats/flaps", "IN"],
+      ["Lights and anti-ice", "AS REQUIRED"],
+      ["APU", "START"],
+      ["Radar", "OFF"]
+    ]},
+    {"phase": "TAXI_IN", "name": "Parking", "items": [
+      ["Parking brake", "SET"],
+      ["ENG RUN switches", "OFF"],
+      ["Beacon", "OFF"],
+      ["Hydraulic pumps", "OFF"],
+      ["Transponder", "STANDBY"],
+      ["Nose steer", "OFF"]
+    ]},
+    {"phase": "TAXI_IN", "name": "Securing", "items": [
+      ["HUD", "STOWED"],
+      ["Windshield heat", "OFF"],
+      ["Emergency lights", "OFF"],
+      ["APU", "OFF"],
+      ["External lights", "OFF"],
+      ["Battery", "OFF"]
+    ]}
+  ]
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup and FAQ · SkyBrief</title><link rel="icon" type="image/png" href="/favicon.png">
+<meta property="og:title" content="SkyBrief: your free copilot for MSFS 2024">
+<meta property="og:description" content="Briefings, VATSIM ATC and live map, clearances, callouts, checklists, a voice copilot and an automatic logbook. Free.">
+<meta property="og:image" content="/img/briefing.jpg">
+<meta name="theme-color" content="#0b0f14">
+<link rel="stylesheet" href="/style.css"></head>
+<body>
+<div class="wrap" style="max-width:860px;padding-top:36px">
+  <h2>Set up SkyBrief</h2>
+  <p class="sub">About 5 minutes. You need Windows 10 or 11 (64-bit) and MSFS 2024.</p>
+  <ol class="steps">
+    <li><b>Download and run the installer</b> <a id="dl" href="#">SkyBrief-Setup.exe</a>. Leave <b>Add SkyBrief to MSFS 2024</b> ticked.
+      Windows may show a blue "Windows protected your PC" box because SkyBrief is new and unsigned: click <b>More info → Run anyway</b>.</li>
+    <li><b>Start it.</b> SkyBrief opens in your browser and sits in the system tray. A short setup walks you through the rest.</li>
+    <li><b>Optional: sign in.</b> In SkyBrief, open <b>Settings → Online account</b> to back up your logbook and join the leaderboard. Everything works without it.</li>
+    <li><b>Connect your accounts.</b> In Settings, add your SimBrief username, and your Hoppie logon code if you want text clearances
+      (free from <a href="https://www.hoppie.nl/acars/system/register.html">hoppie.nl</a>).</li>
+    <li><b>Inside MSFS.</b> The installer adds the EFB app and starts SkyBrief with the sim. Change this any time in <b>Settings → Inside MSFS</b>.</li>
+    <li><b>Optional: AI features.</b> In <b>Settings → AI features</b>, paste an <a href="https://console.anthropic.com/settings/keys">Anthropic</a> and an
+      <a href="https://platform.openai.com/api-keys">OpenAI</a> API key, then press <b>Test keys</b>. Set a monthly spend limit on both sites.</li>
+    <li><b>Set your copilot button.</b> Copilot tab → <b>Set button</b>, then press the yoke or joystick button you want for the copilot.
+      Use a different button from your vPilot push-to-talk.</li>
+  </ol>
+
+  <h2 id="faq" style="margin-top:40px">FAQ</h2>
+  <div class="faq">
+    <details><summary>Which aircraft does SkyBrief support?</summary><p>Any aircraft for the briefing, ATC, map, logbook and most callouts. Built-in checklists and aircraft limits start with the
+      iniBuilds Global Jet (Global 6000), then the Citation Sovereign, Praetor 600, Phenom 300 and Citation X. Some add-on jets use their own systems,
+      so a copilot command can be read back without the switch moving. Tell us on Discord and we'll add support for that aircraft.</p></details>
+    <details><summary>Is it really free?</summary><p>Yes, on as many PCs as you like. The only cost is optional: the AI features run on your own API keys, which you pay the AI companies for directly.</p></details>
+    <details><summary>What do the AI features do, and what do they cost?</summary><p>An ATC listener that hears calls to your callsign, checks your readback and sets the squawk, altitude and frequency;
+      a flight assistant you can ask anything; natural speech commands; and a natural copilot voice. They use your own Anthropic and OpenAI keys.
+      A typical flight costs a few cents. Settings shows how much you've used this session, and you should set a spend limit on each site.</p></details>
+    <details><summary>Does SkyBrief work with VATSIM?</summary><p>Yes. It reads VATSIM's public data for controllers, ATIS and traffic, and works alongside vPilot.
+      Text clearances use Hoppie, which only works where the controller uses it.</p></details>
+    <details><summary>Windows says "Windows protected your PC".</summary><p>That's SmartScreen being careful with new apps that aren't code-signed yet.
+      Click <b>More info</b>, then <b>Run anyway</b>. You can check your download against SHA256SUMS.txt on the release page.</p></details>
+    <details><summary>I'd rather run it from source.</summary><p>Download the source zip, install Python 3.11+, and double-click <code>start.bat</code>.</p></details>
+    <details><summary>Does it work on Xbox or PlayStation?</summary><p>No. SkyBrief runs on a Windows PC next to the sim.</p></details>
+    <details><summary>The SB button or EFB app doesn't show up.</summary><p>Make sure SkyBrief is running, then restart MSFS. The 2024 toolbar only shows about
+      13 buttons, so check its scroll arrows. Still stuck? Use the bug report button in SkyBrief's Settings, or ask on Discord.</p></details>
+    <details><summary>Are my API keys safe?</summary><p>They stay on your PC and go straight to Anthropic and OpenAI. The SkyBrief website never sees them.</p></details>
+  </div>
+</div>
+<script src="/site.js"></script>
+<script>fetch("/api/update").then((r) => r.json()).then((u) => { const l = u.installer_url || u.url; if (l) $("#dl").href = l; });</script>
+</body>
+</html>

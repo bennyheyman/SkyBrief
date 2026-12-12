@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · SkyBrief</title><link rel="icon" type="image/png" href="/favicon.png">
+<meta property="og:title" content="SkyBrief: your free copilot for MSFS 2024">
+<meta property="og:description" content="Briefings, VATSIM ATC and live map, clearances, callouts, checklists, a voice copilot and an automatic logbook. Free.">
+<meta property="og:image" content="/img/briefing.jpg">
+<meta name="theme-color" content="#0b0f14">
+<link rel="stylesheet" href="/style.css"></head>
+<body>
+<div class="wrap" style="max-width:440px;padding-top:60px">
+  <div class="card">
+    <h2 id="title">Sign in</h2>
+    <p class="sub" id="linkmsg" style="display:none">Sign in to connect the SkyBrief app on your PC.</p>
+    <a class="btn" id="google" href="/auth/google" style="width:100%;text-align:center">Continue with Google</a>
+    <p style="text-align:center;color:var(--dim);margin:14px 0">or</p>
+    <form id="form">
+      <label>Email</label><input id="email" type="email" autocomplete="email" required>
+      <label>Password</label><input id="pw" type="password" autocomplete="current-password" required minlength="8">
+      <div class="err" id="err"></div>
+      <button class="btn primary" style="width:100%" id="go">Sign in</button>
+    </form>
+    <p style="margin-top:16px;color:var(--dim);font-size:14px" id="switch">New here? <a href="#" id="toggle">Create an account</a></p>
+  </div>
+</div>
+<script src="/site.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const link = q.get("link"), next = q.get("next");
+let mode = q.get("mode") === "register" ? "register" : "login";
+function setMode(m) {
+  mode = m;
+  $("#title").textContent = m === "register" ? "Create your account" : "Sign in";
+  $("#go").textContent = m === "register" ? "Create account" : "Sign in";
+  $("#pw").autocomplete = m === "register" ? "new-password" : "current-password";
+  $("#switch").innerHTML = m === "register" ? 'Already have an account? <a href="#" id="toggle">Sign in</a>' : 'New here? <a href="#" id="toggle">Create an account</a>';
+  $("#toggle").onclick = (e) => { e.preventDefault(); setMode(mode === "login" ? "register" : "login"); };
+}
+setMode(mode);
+if (link) { $("#linkmsg").style.display = ""; $("#google").href = "/auth/google?link=" + encodeURIComponent(link); }
+async function afterSignIn() {
+  if (link) {
+    try { await api("/api/link/approve", { code: link }); document.querySelector(".card").innerHTML = "<h2>You're signed in</h2><p class='sub'>Go back to SkyBrief on your PC. It's connected now.</p>"; }
+    catch (e) { $("#err").textContent = e.message; }
+    return;
+  }
+  location.href = next ? "/account.html?buy=" + encodeURIComponent(next) : "/account.html";
+}
+$("#form").onsubmit = async (e) => {
+  e.preventDefault();
+  $("#err").textContent = "";
+  try {
+    await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", { email: $("#email").value, password: $("#pw").value });
+    afterSignIn();
+  } catch (err) { $("#err").textContent = err.message; }
+};
+// already signed in? approve the app link straight away
+api("/api/me").then(() => { if (link) afterSignIn(); }).catch(() => {});
+</script>
+</body>
+</html>

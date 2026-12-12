@@ -1,0 +1,12 @@
+{
+  "name": "skybrief-cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute skybrief --remote --file=schema.sql",
+    "db:init-local": "wrangler d1 execute skybrief --local --file=schema.sql"
+  },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}

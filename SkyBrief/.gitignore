@@ -1,0 +1,12 @@
+data/
+config.json
+.venv/
+__pycache__/
+dist/
+build/
+cloud/node_modules/
+cloud/.wrangler/
+cloud/.dev.vars
+cloud/package-lock.json
+msfs/skybrief-ingamepanel/Build/Packages/
+msfs/skybrief-ingamepanel/Build/_PackageInt/

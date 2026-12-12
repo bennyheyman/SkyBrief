@@ -1,0 +1,27 @@
+name: Tests
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install flask requests waitress numpy webrtcvad-wheels pytest
+      - name: Run tests
+        run: python -m pytest tests -q
+      - name: Stress test (every system, 90 varied runs each)
+        run: python tools/stress.py --runs 90 --report stress-report.md && cat stress-report.md >> $GITHUB_STEP_SUMMARY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check the website server and app script
+        run: |
+          node --check cloud/src/index.js
+          npx --yes esbuild@0.24 static/src/app.js --target=es2017 --outfile=/tmp/app.js --log-level=warning
+          diff -q /tmp/app.js static/app.js || (echo "static/app.js is out of date: rebuild it from static/src/app.js (see README)" && exit 1)

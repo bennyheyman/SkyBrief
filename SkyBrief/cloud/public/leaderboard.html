@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landing leaderboard · SkyBrief</title><link rel="icon" type="image/png" href="/favicon.png">
+<meta property="og:title" content="SkyBrief: your free copilot for MSFS 2024">
+<meta property="og:description" content="Briefings, VATSIM ATC and live map, clearances, callouts, checklists, a voice copilot and an automatic logbook. Free.">
+<meta property="og:image" content="/img/briefing.jpg">
+<meta name="theme-color" content="#0b0f14">
+<link rel="stylesheet" href="/style.css"></head>
+<body>
+<div class="wrap" style="padding-top:36px">
+  <h2>Landing leaderboard</h2>
+  <p class="sub">The best-graded landings by SkyBrief pilots. Set a public pilot name on your account page to appear here.</p>
+  <div style="display:flex;gap:8px;margin-bottom:14px"><button class="btn primary" data-p="month">Last 30 days</button><button class="btn" data-p="all">All time</button></div>
+  <div class="card"><table id="t"><tr><td>Loading…</td></tr></table></div>
+</div>
+<script src="/site.js"></script>
+<script>
+async function load(p) {
+  document.querySelectorAll("[data-p]").forEach((b) => b.classList.toggle("primary", b.dataset.p === p));
+  const r = await api("/api/leaderboard?period=" + p);
+  $("#t").innerHTML = `<tr><th>#</th><th>Pilot</th><th>Aircraft</th><th>Airport</th><th>Rate</th><th>Score</th><th>Grade</th></tr>` +
+    (r.rows.map((x, i) => `<tr><td class="mono">${i + 1}</td><td>${esc(x.pilot)}</td><td>${esc(x.aircraft)}</td><td class="mono">${esc(x.arr)}</td>
+      <td class="mono">${esc(x.rate_fpm)} fpm</td><td class="mono">${esc(x.score)}</td><td><span class="grade">${esc(x.grade)}</span></td></tr>`).join("")
+     || `<tr><td colspan="7" style="color:var(--dim)">No landings yet. Be the first.</td></tr>`);
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-p]"); if (b) load(b.dataset.p); });
+load("month");
+</script>
+</body>
+</html>

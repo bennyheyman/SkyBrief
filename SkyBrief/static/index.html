@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyBrief</title>
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="bar">
+  <div class="brand">SKY<span>BRIEF</span></div>
+  <div class="item"><small>Callsign</small><b id="b-cs">----</b></div>
+  <div class="item"><small>Route</small><b id="b-route">---- → ----</b></div>
+  <div class="item"><small>Dep ATIS</small><b id="b-atis-dep" style="color:var(--magenta)">-</b></div>
+  <div class="item"><small>Arr ATIS</small><b id="b-atis-arr" style="color:var(--magenta)">-</b></div>
+  <div class="item opt"><small>Next wpt</small><b id="b-next">-----</b></div>
+  <div class="item opt"><small>Alt / GS</small><b id="b-alt">----- / ---</b></div>
+  <div class="spacer"></div>
+  <button class="small" id="help-btn" title="Show the tour again">? Tour</button>
+  <span class="pill" id="p-sim">Sim</span>
+  <span class="pill" id="p-vatsim">VATSIM</span>
+  <span class="pill opt" id="p-demo" style="display:none">Demo data</span>
+  <div class="item opt"><small>UTC</small><b id="b-utc">--:--</b></div>
+</div>
+<nav id="tabs">
+  <button data-v="brief" class="active">Briefing</button>
+  <button data-v="atc">ATC</button>
+  <button data-v="acars" id="tab-acars">Clearance</button>
+  <button data-v="checklist">Checklist</button>
+  <button data-v="map">Map</button>
+  <button data-v="copilot">Copilot</button>
+  <button data-v="logbook">Logbook</button>
+  <button data-v="settings">Settings</button>
+</nav>
+
+
+<section class="view active" id="view-brief">
+  <div class="row" style="margin-bottom:12px;align-items:center">
+    <div style="flex:3"><span class="hint" id="brief-status">Loading your latest SimBrief plan…</span></div>
+    <div style="flex:0;display:flex;gap:8px;min-width:auto">
+      <button id="btn-speak" style="display:none">Read briefing</button>
+      <button id="btn-refresh" class="primary">Refresh plan</button>
+    </div>
+  </div>
+  <div id="brief"></div>
+</section>
+
+<section class="view" id="view-atc"><div id="atc"></div></section>
+
+<section class="view" id="view-acars">
+  <div class="grid">
+    <div class="card">
+      <h3>Request clearance by text (Hoppie PDC)</h3>
+      <div class="row">
+        <div><label>Station</label><input id="pdc-station"></div>
+        <div><label>Stand / gate</label><input id="pdc-stand" placeholder="Optional"></div>
+        <div><label>ATIS letter</label><input id="pdc-atis" maxlength="1"></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="btn-pdc">Request clearance</button>
+        <button id="btn-check">Who's on Hoppie?</button>
+      </div>
+      <div class="hint" id="pdc-hint">Only works where the controller uses Hoppie. If not, use the voice script.</div>
+    </div>
+    <div class="card">
+      <h3>What to say on frequency</h3>
+      <div class="script" id="voice-script">Load a plan first.</div>
+      <div class="hint">Your clearance request, filled in from your plan and the current ATIS.</div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <h3>Radio: calls to you <span class="pill mag">AI</span> <span class="pill" id="rl-state"></span></h3>
+    <div id="rl-log"><div class="empty">Add your AI keys in Settings, and SkyBrief listens to ATC on vPilot, shows calls to your callsign here, checks your readback and sets the squawk, altitude and frequency.</div></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <h3>Messages</h3>
+    <div id="inbox"><div class="empty">No messages yet.</div></div>
+  </div>
+</section>
+
+<section class="view" id="view-checklist">
+  <div class="row" style="align-items:center;margin-bottom:10px">
+    <div style="flex:3"><b id="cl-title">Checklist</b> <span class="pill" id="cl-phase"></span> <span class="pill warn" id="cl-draft" style="display:none">Draft</span></div>
+    <div style="flex:0;display:flex;gap:8px;min-width:auto">
+      <button class="small" id="cl-all">Show all phases</button>
+      <button class="small" id="cl-reset">Untick all</button>
+      <button class="small" id="cl-edit">Edit</button>
+    </div>
+  </div>
+  <div id="cl-body"></div>
+  <div class="card" id="cl-editor" style="display:none;margin-top:12px">
+    <h3>Edit checklist</h3>
+    <div class="hint">One list per heading: <span class="mono">## Before start | PREFLIGHT</span>, then one item per line: <span class="mono">Beacon - ON</span>.
+      Phases: PREFLIGHT, TAXI_OUT, TAKEOFF, CLIMB, CRUISE, DESCENT, APPROACH, LANDED, TAXI_IN.</div>
+    <textarea id="cl-text" spellcheck="false" style="width:100%;min-height:360px;margin-top:8px;font:13px var(--mono);color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px"></textarea>
+    <div class="row" style="margin-top:8px;align-items:center"><div style="flex:0 0 220px"><input id="cl-code" placeholder="Library code"></div><button id="cl-import" style="flex:0 0 auto">Import from library</button><button id="cl-share" style="flex:0 0 auto">Share to library</button></div>
+    <div class="row" style="margin-top:8px"><button class="primary" id="cl-save" style="flex:0 0 auto">Save</button><button id="cl-revert" style="flex:0 0 auto">Back to built-in</button><button id="cl-cancel" style="flex:0 0 auto">Cancel</button><span class="hint" id="cl-msg"></span></div>
+  </div>
+</section>
+
+<section class="view" id="view-map">
+  <div id="mapbar">
+    <select id="basemap" style="width:auto">
+      <option value="dark">Dark map</option><option value="sat">Satellite</option><option value="terrain">Terrain chart</option>
+    </select>
+    <label><input type="checkbox" id="l-route" checked>My route</label>
+    <label><input type="checkbox" id="l-centers" checked>Online centers</label>
+    <label><input type="checkbox" id="l-airports" checked>Airport ATC</label>
+    <label><input type="checkbox" id="l-traffic" checked>Nearby traffic</label>
+    <label><input type="checkbox" id="l-follow" checked>Follow me</label>
+    <div class="spacer" style="flex:1"></div>
+    <div class="legend">
+      <span><i style="background:var(--green)"></i>Center</span><span><i style="background:var(--red)"></i>Tower</span>
+      <span><i style="background:var(--amber)"></i>Approach</span><span><i style="background:var(--cyan)"></i>Ground/Del</span>
+      <span><i style="background:var(--magenta)"></i>Route</span>
+    </div>
+  </div>
+  <div id="map"></div>
+</section>
+
+<section class="view" id="view-copilot">
+  <div class="card" id="phase-card" style="margin-bottom:12px">
+    <h3>Flight phase</h3>
+    <div id="phase-strip" class="phase-strip"></div>
+    <div class="next-label">Next</div>
+    <div id="next-title" class="next-title">Waiting for the sim…</div>
+    <div id="next-detail" class="next-detail"></div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h3>Talk to the copilot</h3>
+      <div class="row">
+        <div style="flex:4"><input id="cmd" placeholder="heading 270, gear up, tune com1 standby 125.9"></div>
+        <div style="flex:0;min-width:auto"><button class="primary" id="btn-cmd">Send</button></div>
+      </div>
+      <div class="hint" id="cmd-out">Type a command, or hold your push-to-talk button and say it.</div>
+      <div class="row" style="margin-top:6px">
+        <div><label>V1</label><input id="v-v1" inputmode="numeric" placeholder="FMS"></div>
+        <div><label>VR</label><input id="v-vr" inputmode="numeric" placeholder="FMS"></div>
+        <div><label>V2</label><input id="v-v2" inputmode="numeric" placeholder="FMS"></div>
+        <div><label>Minimums</label><input id="v-min" inputmode="numeric" placeholder="From PFD"></div>
+      </div>
+      <div class="hint">V-speeds and minimums come from the plane when it shares them. Fill these in, or say "V1 135", if it doesn't.</div>
+    </div>
+    <div class="card">
+      <h3>Push-to-talk</h3>
+      <div class="stat"><span>Button</span><span id="ptt-btn">Not set</span></div>
+      <div class="stat"><span>Status</span><span id="ptt-state">-</span></div>
+      <div class="stat"><span>Last heard</span><span id="ptt-heard">-</span></div>
+      <label>Microphone</label><select id="ptt-mic"></select>
+      <div class="row" style="margin-top:10px"><button id="btn-bind">Set button</button><button id="btn-testvoice">Test voice</button></div>
+      <div class="hint" id="ptt-hint">Use a different button from your vPilot push-to-talk.</div>
+    </div>
+    <div class="card" style="flex-basis:100%">
+      <h3>Copilot log</h3>
+      <div id="cp-log" class="cp-log"><div class="empty">Nothing yet.</div></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <h3>Callouts, Safety Watch and routine actions</h3>
+    <div class="toggles" id="toggles"></div>
+    <div class="row" style="margin-top:10px"><button class="primary" id="btn-save-toggles" style="flex:0 0 auto;min-width:120px">Save</button><span class="hint" id="toggles-msg"></span></div>
+  </div>
+  <div class="card desktop-only" id="as-card" style="margin-top:12px">
+    <h3>Assistant <span class="pill mag">AI</span></h3>
+    <div id="as-log" class="as-log"><div class="empty">Ask anything about your flight: "what's my alternate fuel?", "which runway at KLAS?", "brief the approach".</div></div>
+    <div class="row" style="margin-top:8px">
+      <div style="flex:5"><input id="as-text" placeholder="Ask your copilot…"></div>
+      <div style="flex:0;display:flex;gap:6px;min-width:auto"><button class="primary" id="as-send">Ask</button><button id="as-clear">Clear</button></div>
+    </div>
+    <div class="hint" id="as-hint">You can also ask out loud: hold your copilot button and just talk.</div>
+  </div>
+</section>
+
+<section class="view" id="view-logbook">
+  <div class="card">
+    <h3>Your flights <span class="pill ok" id="lb-rec" style="display:none">Recording</span></h3>
+    <div id="lb-list"><div class="empty">Flights are logged automatically from takeoff to landing.</div></div>
+  </div>
+  <div id="lb-detail" style="display:none;margin-top:12px">
+    <div class="grid">
+      <div class="card" style="flex:2 1 520px">
+        <h3 id="lb-title">Flight</h3>
+        <div id="lb-map" style="height:340px;border-radius:8px;overflow:hidden"></div>
+      </div>
+      <div class="card" style="flex:1 1 300px">
+        <h3>Landing</h3>
+        <div id="lb-landing"></div>
+        <h3 style="margin-top:14px">Events</h3>
+        <div id="lb-events"></div>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div class="card"><h3>Altitude (ft)</h3><div id="lb-alt"></div></div>
+      <div class="card"><h3>Speed (kt IAS)</h3><div id="lb-spd"></div></div>
+    </div>
+    <div style="margin-top:10px;text-align:right"><button class="small" id="lb-delete">Delete this flight</button></div>
+  </div>
+</section>
+
+<section class="view" id="view-settings">
+  <div class="grid" style="margin-bottom:12px">
+    <div class="card" id="acct-card">
+      <h3>Online account <span class="pill">Optional, free</span></h3>
+      <div id="acct-out">
+        <div class="row"><div><label>Email</label><input id="a-email" type="email"></div><div><label>Password</label><input id="a-pw" type="password"></div></div>
+        <div class="row" style="margin-top:10px"><button class="primary" id="a-signin" style="flex:0 0 auto">Sign in</button>
+          <button id="a-browser" style="flex:0 0 auto">Sign in with browser or Google</button></div>
+        <div class="hint">No account yet? <a href="#" id="a-register">Create one on the website</a>. Signing in backs up your logbook, puts your landings on the leaderboard (if you set a pilot name) and lets you share checklists.</div>
+      </div>
+      <div id="acct-in" style="display:none">
+        <div class="stat"><span>Signed in as</span><span id="a-who"></span></div>
+        <div class="row" style="margin-top:8px"><button class="small" id="a-sync" style="flex:0 0 auto">Sync logbook now</button>
+          <button class="small" id="a-signout" style="flex:0 0 auto">Sign out</button></div>
+      </div>
+      <div class="hint" id="a-msg"></div>
+    </div>
+    <div class="card">
+      <h3>Inside MSFS</h3>
+      <div id="ms-status" class="hint">Checking…</div>
+      <div class="row" style="margin-top:8px"><button id="ms-install" style="flex:0 0 auto">Add or update in MSFS</button>
+        <label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="ms-auto" style="width:auto"> Start SkyBrief with MSFS</label></div>
+      <div class="hint" id="ms-msg"></div>
+      <div class="row" style="margin-top:12px"><button class="small" id="rerun-setup" style="flex:0 0 auto">Run setup again</button><button class="small" id="rerun-tour" style="flex:0 0 auto">Show the tour</button><span class="hint" id="ver"></span></div>
+    </div>
+    <div class="card" id="check-card">
+      <h3>Check my setup</h3>
+      <p class="hint" style="margin-top:0">Looks at SimBrief, MSFS, VATSIM, push-to-talk, voice and more, and tells you how to fix anything that's off.</p>
+      <div class="row"><button class="primary" id="check-run" style="flex:0 0 auto">Check my setup</button><span class="hint" id="check-msg"></span></div>
+      <div id="check-out"></div>
+    </div>
+    <div class="card">
+      <h3>Report a problem</h3>
+      <textarea id="bug-text" placeholder="What happened, and what were you doing? The end of SkyBrief's log is attached." style="width:100%;min-height:120px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px"></textarea>
+      <div class="row" style="margin-top:8px"><button id="bug-send" style="flex:0 0 auto">Send report</button><button id="logs-open" style="flex:0 0 auto">Open log folder</button><span class="hint" id="bug-msg"></span></div>
+      <div class="hint">Keys, codes and passwords are removed from the log before it's sent. No account needed.</div>
+      <div class="hint">You can also ask on the SkyBrief Discord or email support@skybrief.app.</div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h3>SimBrief and Hoppie</h3>
+      <label>SimBrief username</label><input id="s-sb-user">
+      <label>or SimBrief Pilot ID</label><input id="s-sb-id">
+      <label>Hoppie logon code</label><input id="s-hoppie" type="password" placeholder="From hoppie.nl/acars">
+      <label>Callsign override (blank = use SimBrief's)</label><input id="s-cs">
+    </div>
+    <div class="card">
+      <h3>Alerts and map</h3>
+      <label><input type="checkbox" id="s-chime" style="width:auto"> Chime on new ATC message</label>
+      <label><input type="checkbox" id="s-read" style="width:auto"> Read new messages aloud</label>
+      <label><input type="checkbox" id="s-speakbrief" style="width:auto"> Show the "Read briefing" button</label>
+      <label>Text size on this PC: <span id="s-ts-d-v">100</span>%</label><input id="s-ts-d" type="range" min="70" max="160" step="5">
+      <label>Text size inside MSFS (toolbar and EFB): <span id="s-ts-i-v">100</span>%</label><input id="s-ts-i" type="range" min="70" max="160" step="5">
+      <label>Fuel and weight units</label>
+      <select id="s-units"><option value="auto">Same as SimBrief plan</option><option value="lbs">lbs</option><option value="kg">kg</option></select>
+      <label>Transition altitude (ft)</label><input id="s-ta" type="number" min="3000" max="18000" step="500">
+      <label>Nearby traffic radius (nm)</label><input id="s-radius" type="number" min="20" max="1000">
+      <div style="margin-top:14px"><button class="primary" id="btn-save">Save</button> <span class="hint" id="save-msg"></span></div>
+    </div>
+    <div class="card">
+      <h3>AI features <span class="pill">Your own keys</span></h3>
+      <div class="hint">The ATC listener, assistant, natural speech and natural voice use your own API keys. You pay the AI companies directly, usually a few cents per flight. Set a monthly spend limit on their sites.</div>
+      <label>Anthropic API key (assistant, reading ATC calls) · <a href="https://console.anthropic.com/settings/keys" target="_blank">get one</a></label>
+      <input id="s-akey" type="password" autocomplete="off">
+      <label>OpenAI API key (speech recognition, natural voice) · <a href="https://platform.openai.com/api-keys" target="_blank">get one</a></label>
+      <input id="s-okey" type="password" autocomplete="off">
+      <div class="row" style="margin-top:8px"><button id="s-keysave" style="flex:0 0 auto">Save keys</button><button id="s-keytest" style="flex:0 0 auto">Test keys</button></div>
+      <div class="hint" id="s-keymsg">Keys stay on this PC.</div>
+      <div class="hint" id="s-usage"></div>
+      <label style="margin-top:12px"><input type="checkbox" id="s-ail" style="width:auto"> Listen to ATC (calls to my callsign only)</label>
+      <label>Headset or speakers that play vPilot</label><select id="s-aildev"><option value="">Windows default output</option></select>
+      <label><input type="checkbox" id="s-aiauto" style="width:auto"> After a correct readback, set the squawk, altitude, heading, speed and next frequency</label>
+      <div class="stat" style="margin-top:10px"><span>vPilot push-to-talk</span><span id="s-vpbtn">Not set</span></div>
+      <div class="row" style="margin-top:6px"><button id="s-vpbind" style="flex:0 0 auto">Set vPilot button or key</button></div>
+      <div class="hint">Press the same button or key you use to transmit in vPilot, so SkyBrief can check your readbacks.</div>
+      <label style="margin-top:12px"><input type="checkbox" id="s-nat" style="width:auto"> Natural AI copilot voice</label>
+      <select id="s-natv"></select>
+    </div>
+    <div class="card">
+      <h3>Copilot voice</h3>
+      <label><input type="checkbox" id="s-voiceon" style="width:auto"> Copilot speaks (callouts, warnings and readbacks)</label>
+      <label>Voice</label><select id="s-voice"><option value="">Windows default</option></select>
+      <label>Volume: <span id="s-vol-v">80</span>%</label><input id="s-vol" type="range" min="0" max="100" step="5">
+      <div class="hint">Plays from SkyBrief with its own volume, not through the sim. The natural voice (Settings → AI features) uses your own OpenAI key.</div>
+    </div>
+  </div>
+</section>
+
+<div id="wizard" style="display:none">
+  <div class="wz-box">
+    <div class="wz-head"><div class="brand"><span class="g">SKY</span><span class="m">BRIEF</span></div><div class="wz-steps" id="wz-dots"></div><button class="small" id="wz-skip">Skip setup</button></div>
+
+    <div class="wz-step" data-step="0">
+      <h2>Welcome aboard</h2>
+      <p>SkyBrief is your right-seat copilot for MSFS 2024: a plain-English briefing, VATSIM ATC and live map, clearances, callouts, checklists and an automatic logbook. It's free.</p>
+      <p>Setup takes about 3 minutes. You can change everything later in Settings, and skip any step.</p>
+      <p class="hint">Just looking? Open the <b>SkyBrief demo</b> shortcut to see a sample flight.</p>
+    </div>
+
+    <div class="wz-step" data-step="1">
+      <h2>Your flight plans</h2>
+      <p>SkyBrief reads your latest plan from <a href="https://dispatch.simbrief.com" target="_blank">SimBrief</a>. Enter your SimBrief username (or Pilot ID, from your SimBrief account page).</p>
+      <div class="row"><div><label>SimBrief username</label><input id="wz-sbuser"></div><div><label>or Pilot ID</label><input id="wz-sbid" inputmode="numeric"></div></div>
+      <div class="row" style="margin-top:10px"><button id="wz-sbtest" style="flex:0 0 auto">Check it</button><span class="hint" id="wz-sbmsg"></span></div>
+    </div>
+
+    <div class="wz-step" data-step="2">
+      <h2>Text clearances (optional)</h2>
+      <p>To request clearances by text on VATSIM, get a free logon code from <a href="https://www.hoppie.nl/acars/system/register.html" target="_blank">Hoppie's ACARS</a> and paste it here. Skip this if you only use voice.</p>
+      <label>Hoppie logon code</label><input id="wz-hoppie" type="password" autocomplete="off">
+    </div>
+
+    <div class="wz-step" data-step="3">
+      <h2>Inside MSFS</h2>
+      <p>Add the SkyBrief app to the cockpit EFB, the SB button to the toolbar, and start SkyBrief with the sim. Close MSFS first.</p>
+      <div class="card" style="margin:10px 0"><div id="wz-msfs">Checking for MSFS 2024…</div></div>
+      <div class="row"><button class="primary" id="wz-msfsgo" style="flex:0 0 auto">Add to MSFS</button>
+        <label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="wz-auto" style="width:auto" checked> Start SkyBrief with MSFS</label></div>
+      <div class="hint" id="wz-msfsmsg"></div>
+    </div>
+
+    <div class="wz-step" data-step="4">
+      <h2>Your copilot</h2>
+      <p>Pick a yoke or joystick button to talk to your copilot. Use a different one from your vPilot push-to-talk.</p>
+      <div class="row" style="align-items:center"><button id="wz-bind" style="flex:0 0 auto">Set copilot button</button><span id="wz-btn" class="mono">Not set</span></div>
+      <label>Microphone</label><select id="wz-mic"></select>
+      <div class="row" style="margin-top:10px"><button id="wz-voice" style="flex:0 0 auto">Hear the copilot</button><span class="hint">No sound? Check Settings → Copilot voice.</span></div>
+    </div>
+
+    <div class="wz-step" data-step="5">
+      <h2>AI features (optional)</h2>
+      <p>The ATC listener, readback check, assistant and natural voice use your own API keys. You pay the AI companies directly, usually a few cents per flight. Set a monthly spend limit on their sites.</p>
+      <label>Anthropic API key · <a href="https://console.anthropic.com/settings/keys" target="_blank">get one</a></label><input id="wz-akey" type="password" autocomplete="off" placeholder="sk-ant-…">
+      <label>OpenAI API key · <a href="https://platform.openai.com/api-keys" target="_blank">get one</a></label><input id="wz-okey" type="password" autocomplete="off" placeholder="sk-…">
+      <div class="hint">Keys stay on this PC. Skip this to use SkyBrief without AI.</div>
+    </div>
+
+    <div class="wz-step" data-step="6">
+      <h2>You're set</h2>
+      <p>Generate a flight on SimBrief, start MSFS, and load your aircraft. SkyBrief connects by itself.</p>
+      <ul class="wz-list">
+        <li><b>Briefing</b>: your plan in plain English</li>
+        <li><b>Clearance</b>: request it by text, or read the voice script</li>
+        <li><b>Checklist</b>: follows your phase of flight</li>
+        <li>Hold your copilot button and say <span class="mono">"gear up"</span> or <span class="mono">"heading two seven zero"</span></li>
+      </ul>
+      <p class="hint">Something not working later? Settings → <b>Check my setup</b> finds most problems. Or ask on the SkyBrief Discord.</p>
+    </div>
+
+    <div class="wz-foot"><button id="wz-back">Back</button><span style="flex:1"></span><button class="primary" id="wz-next">Next</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+  <div id="tour-spot"></div>
+  <div id="tour-card">
+    <div class="tour-top"><span id="tour-count"></span><button class="small" id="tour-skip">Skip tour</button></div>
+    <h3 id="tour-title"></h3>
+    <div id="tour-body"></div>
+    <div class="tour-foot"><button id="tour-back">Back</button><span style="flex:1"></span><button class="primary" id="tour-next">Next</button></div>
+  </div>
+</div>
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
