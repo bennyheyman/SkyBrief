@@ -11,6 +11,13 @@ def _num(value, default=0):
         return default
 
 
+def _one(x):
+    """SimBrief sends a section as a list when there's more than one (e.g. several alternates). Use the first."""
+    if isinstance(x, list):
+        x = next((i for i in x if isinstance(i, dict)), {})
+    return x if isinstance(x, dict) else {}
+
+
 def _hhmm(seconds):
     s = int(_num(seconds))
     return f"{s // 3600:02d}:{(s % 3600) // 60:02d}"
@@ -29,7 +36,9 @@ def fetch_raw(username="", userid=""):
         data = r.json()
     except ValueError:
         raise ValueError(f"SimBrief returned an unexpected response (HTTP {r.status_code}).")
-    status = (data.get("fetch") or {}).get("status", "")
+    if not isinstance(data, dict):
+        raise ValueError("SimBrief returned an unexpected response.")
+    status = _one(data.get("fetch")).get("status", "")
     if status != "Success":
         raise ValueError(f"SimBrief: {status or 'unknown error'}")
     return data
@@ -50,17 +59,19 @@ def _airport(a):
 
 
 def summarize(d):
-    gen = d.get("general") or {}
-    fuel = d.get("fuel") or {}
-    wts = d.get("weights") or {}
-    times = d.get("times") or {}
-    acft = d.get("aircraft") or {}
-    atc = d.get("atc") or {}
-    units = (d.get("params") or {}).get("units", "lbs")
+    d = _one(d)
+    gen = _one(d.get("general"))
+    fuel = _one(d.get("fuel"))
+    wts = _one(d.get("weights"))
+    times = _one(d.get("times"))
+    acft = _one(d.get("aircraft"))
+    atc = _one(d.get("atc"))
+    units = _one(d.get("params")).get("units", "lbs")
 
-    fixes = (d.get("navlog") or {}).get("fix") or []
+    fixes = _one(d.get("navlog")).get("fix") or []
     if isinstance(fixes, dict):
         fixes = [fixes]
+    fixes = [f for f in fixes if isinstance(f, dict)]
     route_points = [
         {
             "ident": f.get("ident", ""),
@@ -73,7 +84,7 @@ def summarize(d):
         for f in fixes
     ]
 
-    origin, dest, altn = _airport(d.get("origin")), _airport(d.get("destination")), _airport(d.get("alternate"))
+    origin, dest, altn = _airport(_one(d.get("origin"))), _airport(_one(d.get("destination"))), _airport(_one(d.get("alternate")))
     if origin["lat"] or origin["lon"]:
         route_points.insert(0, {"ident": origin["icao"], "lat": origin["lat"], "lon": origin["lon"], "alt": 0, "type": "apt", "stage": ""})
 
@@ -97,7 +108,7 @@ def summarize(d):
         "isa_dev": int(_num(gen.get("avg_temp_dev"))),
         "avg_wind": {"dir": int(_num(gen.get("avg_wind_dir"))), "spd": int(_num(gen.get("avg_wind_spd"))),
                      "comp": int(_num(gen.get("avg_wind_comp")))},
-        "alt_cruise": int(_num((d.get("alternate") or {}).get("cruise_altitude"))),
+        "alt_cruise": int(_num(_one(d.get("alternate")).get("cruise_altitude"))),
         "tod": next(({"lat": p["lat"], "lon": p["lon"]} for p in route_points if p["ident"] == "TOD"), None),
         "distance_nm": int(_num(gen.get("air_distance") or gen.get("route_distance"))),
         "ete": _hhmm(times.get("est_time_enroute")),

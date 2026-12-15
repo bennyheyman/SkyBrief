@@ -165,3 +165,199 @@ def test_hoppie_station_from_controller_notes():
     assert h("PDC available via Hoppie, use KSAN") == "KSAN"
     assert h("For PDC use code KVNY please") == "KVNY"
     assert h("Stream me on twitch!") == "" and h("Feedback at vatusa.net") == ""
+
+
+def test_vatsim_finds_you_under_another_callsign():
+    import vatsim
+    data = {"pilots": [
+        {"callsign": "N601GX", "cid": 1234567, "latitude": 32.7336, "longitude": -117.1897, "altitude": 30, "flight_plan": {}},
+        {"callsign": "SWA123", "cid": 7654321, "latitude": 32.80, "longitude": -117.30, "altitude": 5000, "flight_plan": {}},
+    ], "prefiles": []}
+    # Plan says GLF601 but you connected as N601GX: found by where your plane is.
+    me = vatsim.own_flight("GLF601", data, "", (32.7338, -117.1899, 25))
+    assert me["status"] == "connected" and me["callsign"] == "N601GX" and me["matched_by"] == "position"
+    # Your VATSIM ID wins over everything.
+    assert vatsim.own_flight("GLF601", data, "7654321", None)["callsign"] == "SWA123"
+    # Exact callsign still works, and nothing near you means not found.
+    assert vatsim.own_flight("SWA123", data)["matched_by"] == "callsign"
+    assert vatsim.own_flight("GLF601", data, "", (40.0, -100.0, 3000))["status"] == "not found"
+    # Two planes parked side by side: don't guess.
+    data["pilots"].append({"callsign": "N999X", "cid": 1, "latitude": 32.7337, "longitude": -117.1898, "altitude": 30})
+    assert vatsim.own_flight("GLF601", data, "", (32.7338, -117.1899, 25))["status"] == "not found"
+    # Odd data doesn't crash it.
+    assert vatsim.own_flight("X", {"pilots": [None, {"latitude": "bad"}]}, "", ("a", 1, 2))["status"] == "not found"
+
+
+def test_top_down_from_split_departure_and_copilot_uses_it():
+    import vatsim, vatspy, copilot
+    vatspy.airports.clear(); vatsim._iata.clear()
+    vatspy.airports.update({"KLAX": {"name": "Los Angeles Intl", "lat": 33.9425, "lon": -118.408, "iata": "LAX", "fir": "KZLA", "aliases": ["SCT"]},
+                            "KVNY": {"name": "Van Nuys", "lat": 34.2098, "lon": -118.4898, "iata": "VNY", "fir": "KZLA"}})
+    vatspy._loaded = True if hasattr(vatspy, "_loaded") else None
+    orig = vatspy.available
+    vatspy.available = lambda: True
+    try:
+        assert vatsim._airport_for("LAX_S_DEP")[0] == "KLAX" and vatsim._airport_for("SCT_APP")[0] == "KLAX"
+        data = {"controllers": [{"callsign": "LAX_S_DEP", "facility": 5, "frequency": "125.200", "name": "x", "text_atis": []}], "atis": []}
+        c = vatsim.clearance_from("KVNY", data)
+        assert c["callsign"] == "LAX_S_DEP"
+        ofp = {"origin": {"icao": "KVNY", "runway": "16R"}, "destination": {"icao": "KLAS"}}
+        step = copilot.next_action("PREFLIGHT", {}, ofp, {"departure": {"controllers": [], "atis": []}, "clearance": c}, None)
+        assert "125.200" in step["detail"] and "UNICOM" not in step["detail"]
+    finally:
+        vatspy.available = orig
+        vatspy.airports.clear(); vatsim._iata.clear()
+
+
+def test_vatsim_text_clearance_format():
+    import copilot
+    t = ("[16:15:45] LAX_25_CTR: ACARS BEGIN 16:16 | TEXT MSG | FLIGHT N325E KVNY KSAN | SF50 BEACON 4622 | "
+         "KVNY TWINE V518 KIMMO V459 SLI ALBAS CARDI MZB KSAN | MAINTAIN 4000 | EXP 17000 5 MINUTES AFT DEP | "
+         "DEP FREQ ---- | CTC GND CTRL ON 126.525 WHEN READY FOR TAXI | END OF MESSAGE | ACARS END")
+    c = copilot.parse_clearance(t)
+    assert c == {"C": "KSAN", "R": "TWINE V518 KIMMO V459 SLI ALBAS CARDI MZB", "A": "4000", "E": "17000",
+                 "F": "", "T": "4622", "G": "126.525"}
+    step = copilot.next_action("PREFLIGHT", {}, {"origin": {"icao": "KVNY"}, "destination": {"icao": "KSAN"}}, {}, c)
+    assert "4622" in step["detail"] and "126.525" in step["detail"] and "17000" in step["detail"]
+    old = copilot.parse_clearance("KSAN PDC 412 N601GX CLRD TO KLAS OFF 27 VIA PADRZ2 JLI SQUAWK 4521 NEXT FREQ 123.900 MAINT 9000")
+    assert old["C"] == "KLAS" and old["T"] == "4521" and old["F"] == "123.900" and old["A"] == "9000"
+
+
+def test_phase_not_fooled_by_a_glitch_before_takeoff():
+    import copilot
+    copilot.reset()
+    ofp = {"origin": {"lat": 34.2098, "lon": -118.4898}, "destination": {"lat": 32.7336, "lon": -117.1897}, "cruise_altitude": 17000}
+    ground = {"lat": 34.2098, "lon": -118.4898, "alt": 800, "alt_agl": 0, "vs": 0}
+    copilot.update(dict(ground, on_ground=True, gs=12), ofp)
+    assert copilot._state["phase"] == "TAXI_OUT"
+    # One bad sample saying "not on the ground" while taxiing (or the plane settling as the flight loads)
+    copilot.update(dict(ground, on_ground=False, gs=12, alt_agl=2), ofp)
+    copilot.update(dict(ground, on_ground=True, gs=0), ofp)          # holding short
+    assert copilot._state["phase"] == "TAXI_OUT" and not copilot._state["airborne_once"]
+    # The real takeoff: roll, lift off, climb
+    copilot.update(dict(ground, on_ground=True, gs=90), ofp)
+    assert copilot._state["phase"] == "TAKEOFF"
+    for agl in (20, 120, 300, 600):
+        copilot.update(dict(ground, on_ground=False, gs=130, alt_agl=agl, alt=800 + agl, vs=2000), ofp)
+    assert copilot._state["phase"] == "CLIMB"
+
+
+def test_phase_recovers_if_it_already_thought_we_landed_at_the_origin():
+    import copilot, time
+    copilot.reset()
+    ofp = {"origin": {"lat": 34.2098, "lon": -118.4898}, "destination": {"lat": 32.7336, "lon": -117.1897}, "cruise_altitude": 17000}
+    copilot._state.update(phase="TAXI_IN", airborne_once=True, airborne_since=time.time() - 3600, max_agl=0)
+    copilot.update({"lat": 34.2099, "lon": -118.4897, "alt": 800, "alt_agl": 0, "vs": 0, "on_ground": True, "gs": 10}, ofp)
+    assert copilot._state["phase"] == "TAXI_OUT"
+
+
+def test_commands_are_confirmed_against_the_sim():
+    import commands
+    data = {"hdg_bug": 270, "ap_alt": 4000, "gear_down": True, "flaps_positions": 3, "flaps_index": 1, "squawk": 1200, "com1_stby": 121.5}
+    r = commands.parse("heading two five zero", data)
+    checks = commands.expected_checks(r.events, data)
+    assert commands.confirm(checks, timeout=0, get=lambda: dict(data, hdg_bug=250)) == (True, "")
+    ok, why = commands.confirm(checks, timeout=0, get=lambda: data)
+    assert not ok and "heading bug shows 270" in why
+    for phrase, after in [("gear up", {"gear_down": False}), ("squawk four six two two", {"squawk": 4622}),
+                          ("climb and maintain one one thousand", {"ap_alt": 11000}),
+                          ("tune one two six point five two five com1 standby", {"com1_stby": 126.525})]:
+        r = commands.parse(phrase, data)
+        checks = commands.expected_checks(r.events, data)
+        assert checks, phrase
+        assert commands.confirm(checks, timeout=0, get=lambda: dict(data, **after))[0], phrase
+        assert not commands.confirm(checks, timeout=0, get=lambda: data)[0], phrase
+
+
+def test_gear_up_at_positive_rate_and_confirmed(monkeypatch):
+    import callouts, sim, voice
+    sent, said = [], []
+    monkeypatch.setattr(sim, "send", lambda e, v=0: sent.append(e))
+    monkeypatch.setattr(voice, "say", lambda t, *a, **k: said.append(t))
+    pilot = callouts.pilot
+    pilot.reset_flight()
+    base = {"lat": 34.2, "lon": -118.49, "alt": 800, "alt_agl": 0, "radio_alt": 0, "hdg": 344, "bank": 0, "vs": 0,
+            "flaps_index": 1, "flaps_positions": 3, "gear_down": True, "gear_retractable": True, "throttle": 100}
+    pilot.update(dict(base, on_ground=True, ias=95, gs=95))
+    pilot.update(dict(base, on_ground=False, ias=110, gs=110, alt_agl=60, radio_alt=60, alt=860, vs=1500))
+    assert "GEAR_UP" in sent and any("Positive rate, gear up" in t for t in said)
+    pilot.update(dict(base, on_ground=False, ias=120, gs=120, alt_agl=200, radio_alt=200, alt=1000, vs=1500, gear_down=False))
+    assert "Gear is up" in said
+
+
+
+def test_takeoff_roll_not_called_landing_after_a_stale_glitch():
+    import copilot, time
+    copilot.reset()
+    ofp = {"origin": {"lat": 34.2098, "lon": -118.4898}, "destination": {"lat": 32.7336, "lon": -117.1897}, "cruise_altitude": 17000}
+    copilot._state.update(phase="TAXI_IN", airborne_once=True, airborne_since=time.time() - 3600, max_agl=0)
+    pos = {"lat": 34.2, "lon": -118.4897, "alt": 800, "alt_agl": 0, "vs": 0, "on_ground": True}
+    copilot.update(dict(pos, gs=8), ofp)
+    copilot.update(dict(pos, gs=70), ofp)
+    assert copilot._state["phase"] == "TAKEOFF"
+    # but after a real flight, landing back at the origin is still a landing
+    copilot._state.update(phase="APPROACH", airborne_once=True, max_agl=6000)
+    copilot.update(dict(pos, gs=110), ofp)
+    assert copilot._state["phase"] == "LANDED"
+
+
+def test_eighty_knots_without_a_throttle_reading(monkeypatch):
+    import callouts, voice
+    said = []
+    monkeypatch.setattr(voice, "say", lambda t, *a, **k: said.append(t))
+    pilot = callouts.pilot
+    pilot.reset_flight()
+    base = {"lat": 34.2, "lon": -118.49, "alt": 800, "alt_agl": 0, "radio_alt": 0, "hdg": 344, "bank": 0, "vs": 0,
+            "on_ground": True, "gear_down": True, "throttle": None}
+    for ias in (40, 60, 75, 85):
+        pilot.update(dict(base, ias=ias, gs=ias))
+    assert "Eighty knots" in said
+    # slowing down through 80 on a landing roll never calls it
+    said.clear(); pilot.reset_flight()
+    for ias in (110, 90, 70):
+        pilot.update(dict(base, ias=ias, gs=ias))
+    assert "Eighty knots" not in said
+
+
+def test_radio_and_grouped_numbers_as_people_say_them():
+    import commands
+    for phrase in ("tune com one stand by one two two point eight zero zero", "tune com one standby one twenty two point eight",
+                   "tune comm one stand by 122.8"):
+        r = commands.parse(phrase)
+        assert r.ok and r.events == [("COM_STBY_RADIO_SET_HZ", 122_800_000)], phrase
+    assert commands.parse("speed two fifty").events == [("AP_SPD_VAR_SET", 250)]
+    assert commands.parse("speed one forty").events == [("AP_SPD_VAR_SET", 140)]
+    assert commands.parse("climb and maintain one one thousand").events[0] == ("AP_ALT_VAR_SET_ENGLISH", 11000)
+
+
+def test_logbook_status_remarks_and_flights_that_end_in_the_air(tmp_path, monkeypatch):
+    import logbook
+    monkeypatch.setattr(logbook, "DIR", str(tmp_path))
+    rec = logbook.Recorder()
+    rec.ctx["ofp"] = {"origin": {"icao": "KVNY"}, "destination": {"icao": "KSAN"}, "route": "TWINE V518 KIMMO"}
+    base = {"lat": 34.2, "lon": -118.49, "alt": 800, "ias": 0, "gs": 0, "vs": 0, "fuel_lbs": 1800}
+    rec.update(dict(base, on_ground=True))
+    rec.update(dict(base, on_ground=False, ias=110, gs=110, vs=1500, alt=1500))
+    assert rec.flight
+    f = rec.abort("Stopped for a Safe Return autoland test")
+    assert f["status"] == "incomplete" and "Safe Return" in f["remarks"] and rec.flight is None
+    listed = logbook.list_flights()[0]
+    assert listed["status"] == "incomplete" and listed["planned_arr"] == "KSAN"
+    g = logbook.update_flight(f["id"], status="diverted", remarks="Amended: direct MZB, cruise 11,000")
+    assert g["status"] == "diverted" and "MZB" in g["remarks"]
+    import pytest
+    with pytest.raises(ValueError):
+        logbook.update_flight(f["id"], status="crashed")
+
+
+def test_simbrief_plan_with_several_alternates():
+    import copy, demo, simbrief
+    raw = copy.deepcopy(demo.OFP)
+    first = raw["alternate"]
+    raw["alternate"] = [first, dict(first, icao_code="KVGT", name="North Las Vegas")]
+    o = simbrief.summarize(raw)
+    assert o["alternate"]["icao"] == first["icao_code"] and o["destination"]["icao"] == "KLAS"
+    # odd shapes don't crash it either
+    raw["general"] = [raw["general"]]
+    raw["navlog"]["fix"] = raw["navlog"]["fix"] + ["junk"]
+    assert simbrief.summarize(raw)["callsign"]

@@ -57,6 +57,13 @@ _VARS = {
     "at_arm": "AUTOPILOT_THROTTLE_ARM",
     "com1": "COM_ACTIVE_FREQUENCY:1",        # MHz
     "com2": "COM_ACTIVE_FREQUENCY:2",
+    "com1_stby": "COM_STANDBY_FREQUENCY:1",
+    "com2_stby": "COM_STANDBY_FREQUENCY:2",
+    "hdg_bug": "AUTOPILOT_HEADING_LOCK_DIR",  # degrees
+    "ap_vs": "AUTOPILOT_VERTICAL_HOLD_VAR",   # feet per minute
+    "ap_nav": "AUTOPILOT_NAV1_LOCK",
+    "ap_flc": "AUTOPILOT_FLIGHT_LEVEL_CHANGE",
+    "gear_retractable": "IS_GEAR_RETRACTABLE",
 }
 
 
@@ -82,7 +89,7 @@ def _sample(aq):
         d[k] = math.degrees(d[k] or 0)
     d["hdg"] %= 360
     for k in ("on_ground", "overspeed", "stall", "gear_down", "ap_appr", "has_loc", "parking_brake", "landing_lights",
-              "taxi_lights", "strobes", "seatbelts", "ap_master", "at_arm"):
+              "taxi_lights", "strobes", "seatbelts", "ap_master", "at_arm", "ap_nav", "ap_flc"):
         d[k] = bool(d[k])
     return d
 

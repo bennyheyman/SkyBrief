@@ -26,6 +26,7 @@ DEFAULTS = {
     "safety_unstable": True, "safety_fuel": True,
     # routine actions
     "routine_lights": True, "routine_signs": True, "routine_xpdr": True, "routine_altimeter": True,
+    "routine_gear": True,
 }
 LBS_PER_KG = 2.20462
 
@@ -130,7 +131,11 @@ class Copilot:
 
     # --- callouts --------------------------------------------------------------
     def _takeoff(self, p, d, phase):
-        if d["on_ground"] and (d.get("throttle") or 0) > 50:
+        if d["on_ground"] and (d.get("ias") or 0) > 40:
+            self.done.add("roll")          # a real takeoff roll happened this flight
+        # Takeoff roll: on the ground and speeding up through the number. (It used to also need the throttle
+        # reading above 50%, which single-lever jets like the Vision Jet with autothrottle may never report.)
+        if d["on_ground"]:
             if self.on("takeoff_80") and self.up(p, d, "ias", 80):
                 self.once("80", "Eighty knots")
             v = self.ctx["vspeeds"]
@@ -139,9 +144,24 @@ class Copilot:
                 self.once("v1", "V one, rotate" if vr and abs(vr - v1) < 2 else "V one")
             if self.on("v1_rotate") and vr and v1 and abs(vr - v1) >= 2 and self.up(p, d, "ias", vr):
                 self.once("vr", "Rotate")
-        if (self.on("positive_rate") and not d["on_ground"] and (d.get("vs") or 0) > 300
-                and (d.get("ra") or 0) > 20 and phase in ("TAKEOFF", "CLIMB") and "80" in self.done):
-            self.once("posrate", "Positive rate")
+        # Positive rate: after a real takeoff roll, climbing, between 20 and 2,000 ft. It no longer depends on
+        # the flight phase, so it still fires if the phase got confused.
+        if (not d["on_ground"] and (d.get("vs") or 0) > 300 and 20 < (d.get("ra") or 0) < 2000
+                and ("roll" in self.done or "80" in self.done) and "posrate" not in self.done):
+            self.done.add("posrate")
+            gear_up = self.on("routine_gear") and d.get("gear_retractable") and d.get("gear_down")
+            if gear_up:
+                import sim
+                sim.send("GEAR_UP")
+                self.last["gear_cmd"] = time.time()
+            if self.on("positive_rate") or gear_up:
+                voice.say("Positive rate" + (", gear up" if gear_up else ""), "callout", True)
+        # Then confirm the gear really came up (or say it didn't).
+        if "gear_cmd" in self.last and "gearconf" not in self.done:
+            if not d.get("gear_down"):
+                self.once("gearconf", "Gear is up")
+            elif time.time() - self.last["gear_cmd"] > 5:
+                self.once("gearconf", "Gear still down. Check the gear lever", "warning", True)
 
     def _climb_descent(self, p, d, phase):
         if d["on_ground"]:

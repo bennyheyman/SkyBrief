@@ -15,7 +15,7 @@ import webbrowser
 
 import requests
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory
 
 import account
 import ai
@@ -40,7 +40,7 @@ import paths
 
 HERE = paths.APP_DIR
 CONFIG_PATH = paths.CONFIG
-DEFAULTS = {"simbrief_user": "", "simbrief_id": "", "hoppie_logon": "", "callsign": "",
+DEFAULTS = {"simbrief_user": "", "simbrief_id": "", "hoppie_logon": "", "callsign": "", "vatsim_cid": "",
             "traffic_radius_nm": 150, "chime": True, "read_aloud": False, "speak_briefing": False,
             "text_scale_desktop": 100, "text_scale_insim": 100, "voice": "", "volume": 80, "voice_on": True,
             "units": "auto", "transition_alt": 18000, "callouts": {},
@@ -48,7 +48,7 @@ DEFAULTS = {"simbrief_user": "", "simbrief_id": "", "hoppie_logon": "", "callsig
             "cloud_url": account.DEFAULT_CLOUD, "auto_update": True,
             "anthropic_key": "", "openai_key": "", "ai_model_chat": "claude-haiku-5-5",
             "ai_model_stt": "whisper-1", "ai_model_tts": "tts-1",
-            "ai_listener": True, "ai_listener_device": None, "ai_autofill": True,
+            "ai_listener": True, "ai_listener_device": None, "ai_autofill": True, "radio_record": True,
             "natural_voice": True, "natural_voice_name": "onyx",
             "vp_device": "", "vp_button": None, "vp_key": "", "setup_done": False, "tour_done": False}
 
@@ -79,7 +79,7 @@ def _headers(resp):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "no-referrer")
     return resp
-state = {"ofp": None, "demo": False, "vat": None, "vat_t": 0}
+state = {"ofp": None, "demo": False, "vat": None, "vat_t": 0, "live_callsign": ""}
 hoppie = hoppie_mod.Hoppie()
 
 
@@ -172,7 +172,43 @@ config = load_config()
 
 
 def callsign():
-    return config.get("callsign") or (state["ofp"] or {}).get("callsign", "")
+    """Your callsign: the one you typed in Settings, else the one you're actually connected with on VATSIM, else the plan's."""
+    return config.get("callsign") or state["live_callsign"] or (state["ofp"] or {}).get("callsign", "")
+
+
+def _sim_pos():
+    d = sim.state.get("data") or {}
+    if not sim.state.get("connected") or d.get("lat") is None or d.get("alt") is None:
+        return None
+    return (d["lat"], d["lon"], d["alt"])
+
+
+def _learn_vatsim(me):
+    """Once we've found you on VATSIM, remember the callsign you used and your VATSIM ID."""
+    if not me or me.get("status") != "connected":
+        return me
+    live = str(me.get("callsign") or "").upper()
+    if live and live != state["live_callsign"]:
+        state["live_callsign"] = live
+        logging.info("Found you on VATSIM as %s (matched by %s)", live, me.get("matched_by"))
+    cid = str(me.get("cid") or "")
+    if cid and cid.isdigit() and config.get("vatsim_cid") != cid:
+        config["vatsim_cid"] = cid
+        save_config(config)
+    plan = (state["ofp"] or {}).get("callsign", "")
+    if plan and live and plan.upper() != live:
+        me["plan_callsign"] = plan
+    return me
+
+
+def _own_flight(data):
+    return _learn_vatsim(vatsim.own_flight(callsign(), data, config.get("vatsim_cid"), _sim_pos()))
+
+
+def _vatsim_summary(ofp):
+    s = vatsim.summary(ofp, callsign(), config.get("vatsim_cid"), _sim_pos())
+    _learn_vatsim(s.get("own_flight"))
+    return s
 
 
 def _apply_hoppie():
@@ -199,7 +235,8 @@ def _apply_copilot():
     voice.settings.update(natural=bool(config.get("natural_voice", True)),
                           natural_voice=config.get("natural_voice_name") or "onyx")
     atc_listener.settings.update(enabled=bool(config.get("ai_listener", True)),
-                                 device=config.get("ai_listener_device"), autofill=bool(config.get("ai_autofill", True)))
+                                 device=config.get("ai_listener_device"), autofill=bool(config.get("ai_autofill", True)),
+                                 record=bool(config.get("radio_record", True)))
 
 
 def _latest_clearance():
@@ -252,6 +289,23 @@ def _on_copilot_speech(text, wav, seconds):
     voice.say("Say again?", "readback")
 
 
+def _logbook_watchdog():
+    """A flight that stops without a landing (sim closed, or quit to the menu mid-air) is saved as Incomplete
+    after a minute, instead of being lost."""
+    gone = None
+    while True:
+        time.sleep(10)
+        if logbook.recorder.flight and not sim.state.get("connected"):
+            gone = gone or time.time()
+            if time.time() - gone > 60:
+                f = logbook.recorder.abort("The flight ended before landing (the sim closed or the flight was quit).")
+                if f:
+                    logging.info("Saved flight %s as incomplete", f["id"])
+                gone = None
+        else:
+            gone = None
+
+
 def _vatsim_logbook_loop():
     """Once a minute during a flight: note whether you're on VATSIM and which ATC you've tuned."""
     while True:
@@ -261,7 +315,7 @@ def _vatsim_logbook_loop():
         try:
             data = vatsim.get_data()
             d = sim.state.get("data") or {}
-            logbook.recorder.vatsim_tick(vatsim.own_flight(callsign(), data),
+            logbook.recorder.vatsim_tick(_own_flight(data),
                                          [vatsim._controller(c) for c in data.get("controllers", [])],
                                          [d.get("com1"), d.get("com2")])
         except Exception:
@@ -306,6 +360,14 @@ def window_show():
     return jsonify(ok=desktop.show())
 
 
+@app.post("/api/client-error")
+def client_error():
+    """Errors from the page itself, mostly from inside MSFS (EFB / toolbar), so they end up in SkyBrief's log."""
+    b = _json()
+    logging.warning("Page error (%s): %s | %s", _str(b, "url")[:200], _str(b, "message")[:1000], _str(b, "agent")[:200])
+    return jsonify({"ok": True})
+
+
 @app.get("/api/ping")
 def ping():
     """Lets the MSFS toolbar panel and EFB app check that SkyBrief is running."""
@@ -320,13 +382,39 @@ def get_settings():
     safe["hoppie_logon"] = "set" if config.get("hoppie_logon") else ""  # never send secrets back out
     for k in ("anthropic_key", "openai_key"):
         safe[k] = "set" if config.get(k) else ""
+        safe[k + "_problem"] = key_problem(k, config.get(k))
     safe["demo"] = state["demo"]
     return jsonify(safe)
+
+
+def key_problem(name, key):
+    """A quick sanity check so a key cut off while pasting gets caught when you save it, not mid-flight."""
+    key = (key or "").strip()
+    if not key:
+        return ""
+    if name == "anthropic_key":
+        if not key.startswith("sk-ant-"):
+            return "That doesn't look like an Anthropic key. They start with sk-ant-."
+        if len(key) < 80:
+            return (f"That Anthropic key looks cut off: it's {len(key)} characters, but a full key is about 100. "
+                    "Create a new key in the Anthropic console and use its Copy button, then paste it here.")
+    if name == "openai_key":
+        if not key.startswith("sk-"):
+            return "That doesn't look like an OpenAI key. They start with sk-."
+        if len(key) < 40:
+            return f"That OpenAI key looks cut off: it's only {len(key)} characters. Copy it again with the Copy button."
+    return ""
 
 
 @app.post("/api/settings")
 def set_settings():
     body = _json()
+    for k in ("anthropic_key", "openai_key"):
+        if isinstance(body.get(k), str) and body[k] != "set":
+            body[k] = "".join(body[k].split())          # pasted keys often pick up spaces or line breaks
+            problem = key_problem(k, body[k])
+            if problem:
+                return err(problem, 400)
     for k in DEFAULTS:
         if k in body and not (k in ("hoppie_logon", "anthropic_key", "openai_key") and body[k] == "set"):
             ok, v = clean_setting(k, body[k])
@@ -385,9 +473,56 @@ def get_ofp():
 @app.get("/api/vatsim")
 def get_vatsim():
     try:
-        return jsonify(vatsim.summary(_load_ofp(), callsign()))
+        return jsonify(_vatsim_summary(_load_ofp()))
     except Exception as e:
         return err(e)
+
+
+@app.get("/api/vatsim/me")
+def get_vatsim_me():
+    """Just "am I on VATSIM?", which works even before a SimBrief plan has loaded."""
+    try:
+        return jsonify({"own_flight": _own_flight(vatsim.get_data())})
+    except Exception as e:
+        return err(e)
+
+
+# --- radio playback -------------------------------------------------------------
+@app.get("/api/radio")
+def radio_list():
+    return jsonify({"recordings": atc_listener.list_recordings()[::-1], "record": atc_listener.settings["record"],
+                    "state": atc_listener.status["state"], "error": atc_listener.status["error"],
+                    "keep_minutes": atc_listener.KEEP_SECONDS // 60})
+
+
+@app.get("/api/radio/<int:rid>.wav")
+def radio_audio(rid):
+    rec = atc_listener.get_recording(rid)
+    if not rec:
+        return jsonify({"error": "That recording is gone (SkyBrief keeps the last 30 minutes)."}), 404
+    return Response(rec["wav"], mimetype="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/radio/play")
+def radio_play():
+    """Replay on this PC. Body: {"id": n} or {"last": "to_me" | "radio" | "you"}. Answers here:false
+    when there's no audio player, so the screen plays it itself."""
+    b = _json()
+    if isinstance(b.get("id"), int):
+        rec = atc_listener.get_recording(b["id"])
+    else:
+        last = _str(b, "last") or "to_me"
+        rec = (atc_listener.get_recording(kind="radio", to_us=True) if last == "to_me" else None) \
+            or atc_listener.get_recording(kind="you" if last == "you" else "radio")
+    if not rec:
+        return jsonify({"ok": False, "error": "Nothing recorded yet."}), 404
+    return jsonify({"ok": True, "id": rec["id"], "here": atc_listener.play(rec)})
+
+
+@app.post("/api/radio/clear")
+def radio_clear():
+    atc_listener.clear_recordings()
+    return jsonify({"ok": True})
 
 
 @app.get("/api/map")
@@ -402,7 +537,8 @@ def get_map():
             center = (o["lat"], o["lon"])
         if request.args.get("lat"):
             center = (float(request.args["lat"]), float(request.args["lon"]))
-        return jsonify(vatsim.map_layers(center, int(config.get("traffic_radius_nm", 150)), callsign()))
+        return jsonify(vatsim.map_layers(center, int(config.get("traffic_radius_nm", 150)), callsign(),
+                                         fresh=request.args.get("fresh") == "1"))
     except Exception as e:
         return err(e)
 
@@ -474,7 +610,7 @@ def get_copilot():
         ofp = None
     if ofp and _t.time() - state["vat_t"] > 30:
         try:
-            state["vat"] = vatsim.summary(ofp, callsign())
+            state["vat"] = _vatsim_summary(ofp)
         except Exception:
             pass
         state["vat_t"] = _t.time()
@@ -763,6 +899,19 @@ def get_logbook_flight(fid):
         return err("Flight not found", 404)
 
 
+@app.post("/api/logbook/<fid>")
+def edit_logbook_flight(fid):
+    b = _json()
+    try:
+        f = logbook.update_flight(fid, b.get("status") if isinstance(b.get("status"), str) else None,
+                                  b.get("remarks") if isinstance(b.get("remarks"), str) else None)
+        return jsonify(f)
+    except FileNotFoundError:
+        return err("Flight not found", 404)
+    except ValueError as e:
+        return err(str(e), 400)
+
+
 @app.delete("/api/logbook/<fid>")
 def delete_logbook_flight(fid):
     logbook.delete_flight(fid)
@@ -925,8 +1074,9 @@ def main():
     voice.on_warning[:] = [logbook.recorder.add_warning]
     voice.start()
     threading.Thread(target=_vatsim_logbook_loop, daemon=True).start()
+    threading.Thread(target=_logbook_watchdog, daemon=True).start()
     ptt.on_text = _on_copilot_speech
-    ptt.on_readback = lambda wav, secs: atc_listener.handle_readback(wav, secs) if atc_listener.settings["enabled"] else None
+    ptt.on_readback = atc_listener.on_your_transmission
     assistant.ctx_provider = _assistant_context
     if a.demo:
         import demo

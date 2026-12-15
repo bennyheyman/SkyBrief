@@ -23,7 +23,12 @@ import voice
 log = []          # calls to you and your readbacks, newest last
 pending = {}      # the last instruction waiting for your readback
 status = {"state": "off", "error": "", "device": ""}
-settings = {"enabled": False, "device": None, "autofill": True}
+settings = {"enabled": False, "device": None, "autofill": True, "record": True}
+recordings = []   # radio playback: every transmission heard on frequency and yours, newest last
+KEEP_SECONDS = 30 * 60
+KEEP_BYTES = 40 * 1024 * 1024
+_rec_lock = threading.Lock()
+_rec_next = [1]
 ctx = {"callsign": "", "telephony": "", "fixes": []}
 _segments = queue.Queue()
 
@@ -215,17 +220,89 @@ def _add(entry):
     return entry
 
 
-def handle_transmission(wav, seconds):
+# --- radio playback -----------------------------------------------------------------------------
+def record(wav, seconds, kind="radio"):
+    """Keep a transmission for playback. kind: "radio" (heard on frequency) or "you" (your own transmission)."""
+    rec = {"id": 0, "ts": time.time(), "time": time.strftime("%H:%M:%S"), "seconds": round(float(seconds), 1),
+           "kind": kind, "text": "", "to_us": False, "station": "", "wav": wav}
+    with _rec_lock:
+        rec["id"] = _rec_next[0]
+        _rec_next[0] += 1
+        recordings.append(rec)
+        _trim()
+    return rec
+
+
+def _trim():
+    cutoff = time.time() - KEEP_SECONDS
+    while recordings and (recordings[0]["ts"] < cutoff or len(recordings) > 120
+                          or sum(len(r["wav"]) for r in recordings) > KEEP_BYTES):
+        recordings.pop(0)
+
+
+def list_recordings():
+    with _rec_lock:
+        _trim()
+        return [{k: v for k, v in r.items() if k != "wav"} for r in recordings]
+
+
+def get_recording(rid=None, kind=None, to_us=None):
+    """One recording by id, or the newest one matching kind / to_us."""
+    with _rec_lock:
+        for r in reversed(recordings):
+            if rid is not None:
+                if r["id"] == rid:
+                    return r
+                continue
+            if (kind is None or r["kind"] == kind) and (to_us is None or r["to_us"] == to_us):
+                return r
+    return None
+
+
+def clear_recordings():
+    with _rec_lock:
+        recordings.clear()
+
+
+def play(rec):
+    """Play a recording on this PC (your headset). Returns False if there's no audio player, so the
+    screen can play it instead. Either way the listener ignores the replay so it isn't recorded again."""
+    voice.speaking["until"] = max(voice.speaking["until"], time.time() + rec["seconds"] + 1.0)
+    try:
+        import io
+        import pygame
+        if not pygame.mixer.get_init():
+            pygame.mixer.init()
+        snd = pygame.mixer.Sound(io.BytesIO(rec["wav"]))
+        snd.set_volume(max(0, min(100, voice.settings.get("volume", 80))) / 100)
+        snd.play()
+        return True
+    except Exception:
+        return False
+
+
+def on_your_transmission(wav, seconds):
+    """You transmitted on vPilot: keep it for playback, then check it as a readback."""
+    rec = record(wav, seconds, "you")
+    if settings["enabled"]:
+        handle_readback(wav, seconds, rec)
+
+
+def handle_transmission(wav, seconds, rec=None):
     """One ATC transmission heard on frequency."""
-    if not ai.ready()["listener"] or not ctx["callsign"]:
+    if not settings["enabled"] or not ai.ready()["listener"] or not ctx["callsign"]:
         return
     prompt = f"ATC radio. Aircraft {ctx['callsign']} {ctx['telephony']}. " + " ".join(ctx["fixes"][:20])
     text = ai.transcribe(wav, seconds, prompt)
+    if rec is not None and text:
+        rec["text"] = text
     if not text or not addressed_to_us(text, ctx["callsign"]):
         return
     p = parse_instruction(text)
     if not p.get("to_us"):
         return
+    if rec is not None:
+        rec.update(to_us=True, station=p.get("station", ""))
     entry = _add({"kind": "atc", "text": text, "station": p.get("station", ""), "items": p.get("items") or {},
                   "readback": p.get("readback") or [], "summary": p.get("summary", ""), "status": "awaiting readback"})
     entry["ts"] = time.time()
@@ -233,13 +310,15 @@ def handle_transmission(wav, seconds):
     pending.update(entry)
 
 
-def handle_readback(wav, seconds):
+def handle_readback(wav, seconds, rec=None):
     """Your transmission on vPilot: check it against the pending instruction."""
     if not ai.ready()["listener"]:
         return
     text = ai.transcribe(wav, seconds, f"Pilot readback. Aircraft {ctx['callsign']}.")
     if not text:
         return
+    if rec is not None:
+        rec["text"] = text
     entry = _add({"kind": "readback", "text": text, "status": ""})
     if not pending or time.time() - pending.get("ts", 0) > 120:
         entry["status"] = "no instruction to check"
@@ -273,6 +352,8 @@ class Segmenter:
         self.cur = []
         self.voiced = 0
         self.silent = 0
+        self.skipped = 0
+        self.wait_pause = False
         try:
             import webrtcvad
             self.vad = webrtcvad.Vad(2)
@@ -294,6 +375,9 @@ class Segmenter:
                 self.cur, self.voiced, self.silent = [], 0, 0
                 continue
             speech = self._is_speech(frame)
+            if self.wait_pause:         # after nonstop sound, wait for a real pause before listening again
+                self.wait_pause = speech
+                continue
             if speech:
                 self.cur.append(frame)
                 self.voiced += 1
@@ -303,8 +387,10 @@ class Segmenter:
                 self.silent += 1
                 if self.silent >= 25:   # 750 ms of quiet ends the transmission
                     self._emit()
-            if len(self.cur) >= 700:    # 21 s max
-                self._emit()
+            if len(self.cur) >= 700:    # 21 s with no pause: engine noise, music or an ATIS loop, not a call
+                self.cur, self.voiced, self.silent = [], 0, 0
+                self.skipped += 1
+                self.wait_pause = True
 
     def _emit(self):
         if self.voiced >= 12:           # at least ~0.35 s of speech
@@ -328,7 +414,11 @@ def _capture():
     import numpy as np
     import pyaudiowpatch as pa
     from ptt import to_wav
-    seg = Segmenter(lambda pcm, secs: _segments.put((to_wav(pcm), secs)))
+    def heard(pcm, secs):
+        wav = to_wav(pcm)
+        rec = record(wav, secs, "radio") if settings["record"] else None
+        _segments.put((wav, secs, rec))
+    seg = Segmenter(heard)
     p = pa.PyAudio()
     try:
         if settings["device"] is not None:
@@ -339,10 +429,11 @@ def _capture():
         if not dev:
             raise RuntimeError("no loopback device found")
         rate, ch = int(dev["defaultSampleRate"]), dev["maxInputChannels"]
-        status.update(state="listening", device=dev["name"], error="")
+        listening = settings["enabled"] and ai.ready()["listener"]
+        status.update(state="listening" if listening else "recording", device=dev["name"], error="")
         stream = p.open(format=pa.paInt16, channels=ch, rate=rate, input=True, input_device_index=dev["index"],
                         frames_per_buffer=int(rate * 0.1))
-        while settings["enabled"]:
+        while _want_capture():
             data = np.frombuffer(stream.read(int(rate * 0.1), exception_on_overflow=False), dtype=np.int16)
             mono = data.reshape(-1, ch).mean(axis=1)
             n = int(len(mono) * 16000 / rate)
@@ -355,9 +446,15 @@ def _capture():
         status["state"] = "off"
 
 
+def _want_capture():
+    """Listen while the ATC listener is on, or while you're flying with radio playback on."""
+    listening = settings["enabled"] and ai.ready()["listener"]
+    return listening or (settings["record"] and bool(sim.state.get("connected")))
+
+
 def _capture_loop():
     while True:
-        if settings["enabled"] and ai.ready()["listener"]:
+        if _want_capture():
             try:
                 _capture()
             except Exception as e:
@@ -368,9 +465,9 @@ def _capture_loop():
 
 def _worker():
     while True:
-        wav, secs = _segments.get()
+        wav, secs, rec = _segments.get()
         try:
-            handle_transmission(wav, secs)
+            handle_transmission(wav, secs, rec)
         except Exception as e:
             status["error"] = str(e)
 

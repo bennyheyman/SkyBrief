@@ -16,7 +16,7 @@ database_id = "abd98029-fb16-488f-9130-29589e38118d"
 
 [vars]
 SITE_URL = "https://skybrief.bennyeheyman.workers.dev"
-LATEST_VERSION = "0.6.0"
+LATEST_VERSION = "0.6.1"
 LATEST_URL = ""                             # source zip (people running start.bat)
 LATEST_SHA256 = ""
 LATEST_INSTALLER_URL = ""                   # SkyBrief-Setup-x.y.z.exe (installed app)

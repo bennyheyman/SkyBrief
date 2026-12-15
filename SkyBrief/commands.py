@@ -29,6 +29,22 @@ def _words_to_number(words):
         return None
     if all(w in ONES and ONES[w] < 10 for w in words):
         return "".join(str(ONES[w]) for w in words)
+    if "hundred" not in words and "thousand" not in words:
+        # Said in groups, the way pilots say frequencies and speeds: "one twenty two" -> 122,
+        # "two fifty" -> 250, "one one niner" -> 119, "twenty five" -> 25.
+        out, i = "", 0
+        while i < len(words):
+            w = words[i]
+            if w in TENS:
+                nxt = words[i + 1] if i + 1 < len(words) else None
+                if nxt in ONES and ONES[nxt] < 10 and ONES[nxt] > 0:
+                    out += str(TENS[w] + ONES[nxt]); i += 2
+                    continue
+                out += str(TENS[w])
+            elif w in ONES:
+                out += str(ONES[w])
+            i += 1
+        return out or None
     total, cur, digits = 0, 0, []
 
     def flush():
@@ -61,6 +77,8 @@ def normalize(text):
     t = str(text or "").lower().replace("-", " ")
     t = re.sub(r"[,!?;]", " | ", t)  # a pause ends a number: "one one thousand, one two five"
     t = re.sub(r"\b(decimal|point|dot)\b", " . ", t)
+    t = re.sub(r"\bstand ?by\b|\bstby\b|\bstandbye\b", "standby", t)   # speech recognition often writes "stand by"
+    t = re.sub(r"\bcomm\b|\bcom\.", "com", t)
     toks = t.split()
     out, run = [], []
     numeric = set(ONES) | set(TENS) | {"hundred", "thousand"}
@@ -92,11 +110,11 @@ def normalize(text):
 
 
 class Result:
-    def __init__(self, ok, readback, events=None, ask=False):
-        self.ok, self.readback, self.events, self.ask = ok, readback, events or [], ask
+    def __init__(self, ok, readback, events=None, ask=False, action=None):
+        self.ok, self.readback, self.events, self.ask, self.action = ok, readback, events or [], ask, action
 
     def as_dict(self):
-        return {"ok": self.ok, "readback": self.readback, "events": self.events, "ask": self.ask}
+        return {"ok": self.ok, "readback": self.readback, "events": self.events, "ask": self.ask, "action": self.action}
 
 
 def parse(text, data=None, profile=None):
@@ -104,6 +122,8 @@ def parse(text, data=None, profile=None):
     s = normalize(text)
     d = data or {}
     prof = profile or {}
+    if re.search(r"\b(say again|replay( that| last| atc)?|play (that|it) again|repeat (that|last|the last)( call| transmission)?|what did (they|atc|he|she) say)\b", s):
+        return Result(True, "", action="replay")
     m = re.search(r"\bgear (up|down)\b", s)
     if m:
         return Result(True, f"Gear {m.group(1)}", [("GEAR_UP" if m.group(1) == "up" else "GEAR_DOWN", 0)])
@@ -217,12 +237,101 @@ def parse(text, data=None, profile=None):
     return Result(False, "Say again?", ask=True)
 
 
+def _near(tol):
+    return lambda have, want: have is not None and abs(float(have) - float(want)) <= tol
+
+
+def expected_checks(events, data=None):
+    """What the sim should show once each event has worked: [(sim key, wanted value, test, spoken name)]."""
+    d = data or {}
+    out = []
+    for name, v in events:
+        if name in ("GEAR_UP", "GEAR_DOWN"):
+            out.append(("gear_down", name == "GEAR_DOWN", lambda h, w: h is not None and bool(h) == w, "the gear lever"))
+        elif name == "FLAPS_SET":
+            n = d.get("flaps_positions")
+            if n:
+                out.append(("flaps_index", round(v / 16383 * (n - 1)), _near(0), "the flap lever"))
+        elif name == "HEADING_BUG_SET":
+            out.append(("hdg_bug", v % 360, lambda h, w: h is not None and min(abs(h - w), 360 - abs(h - w)) <= 1, "the heading bug"))
+        elif name == "AP_ALT_VAR_SET_ENGLISH":
+            out.append(("ap_alt", v, _near(60), "the altitude preselect"))
+        elif name == "AP_VS_VAR_SET_ENGLISH":
+            out.append(("ap_vs", v - (1 << 32) if v >= 1 << 31 else v, _near(60), "the vertical speed"))
+        elif name == "AP_SPD_VAR_SET":
+            out.append(("ap_spd", v, _near(1.5), "the speed bug"))
+        elif name in ("AUTOPILOT_ON", "AUTOPILOT_OFF"):
+            out.append(("ap_master", name == "AUTOPILOT_ON", lambda h, w: h is not None and bool(h) == w, "the autopilot"))
+        elif name == "AP_APR_HOLD_ON":
+            out.append(("ap_appr", True, lambda h, w: bool(h), "approach mode"))
+        elif name == "AP_NAV1_HOLD_ON":
+            out.append(("ap_nav", True, lambda h, w: bool(h), "NAV mode"))
+        elif name == "FLIGHT_LEVEL_CHANGE_ON":
+            out.append(("ap_flc", True, lambda h, w: bool(h), "flight level change"))
+        elif name == "XPNDR_SET":
+            out.append(("squawk", int(f"{v:x}"), lambda h, w: h is not None and int(h) == w, "the transponder"))
+        elif name in ("COM_STBY_RADIO_SET_HZ", "COM_RADIO_SET_HZ", "COM2_STBY_RADIO_SET_HZ", "COM2_RADIO_SET_HZ"):
+            key = ("com2" if name.startswith("COM2") else "com1") + ("_stby" if "STBY" in name else "")
+            out.append((key, v / 1_000_000, _near(0.003), "the radio"))
+        elif name == "KOHLSMAN_SET":
+            out.append(("baro_hg", v / 16 / 33.8639, _near(0.012), "the altimeter"))
+    return out
+
+
+def _say_value(key, have):
+    if have is None:
+        return "nothing"
+    if key in ("gear_down",):
+        return "down" if have else "up"
+    if key in ("ap_master", "ap_appr", "ap_nav", "ap_flc"):
+        return "on" if have else "off"
+    if key in ("com1", "com2", "com1_stby", "com2_stby"):
+        return f"{float(have):.3f}"
+    if key == "baro_hg":
+        return f"{float(have):.2f}"
+    if key == "squawk":
+        return str(int(have)).zfill(4)
+    return f"{int(round(float(have))):,}"
+
+
+def confirm(checks, timeout=3.0, poll=0.2, get=None):
+    """Wait for the sim to show what we asked for. Returns (True, "") or (False, what it shows instead)."""
+    import time as _t
+    get = get or (lambda: sim.state.get("data") or {})
+    end = _t.time() + timeout
+    while True:
+        d = get()
+        bad = [(k, w, name) for k, w, test, name in checks if not test(d.get(k), w)]
+        if not bad:
+            return True, ""
+        if _t.time() >= end:
+            k, w, name = bad[0]
+            return False, f"Not confirmed, {name} shows {_say_value(k, d.get(k))}"
+        _t.sleep(poll)
+
+
 def handle(text, speak=True):
     r = parse(text, sim.state.get("data") or {}, callouts.pilot.profile)
     for name, value in r.events:
         sim.send(name, value)
-    if speak:
+    if r.action == "replay":
+        import atc_listener
+        rec = atc_listener.get_recording(kind="radio", to_us=True) or atc_listener.get_recording(kind="radio")
+        if rec:
+            r.readback = ""
+            atc_listener.play(rec)
+        else:
+            r.readback, r.ok = "Nothing recorded yet", False
+    if speak and r.readback:
         voice.say(r.readback, "readback")
+    # Check it actually worked, then say so: "Confirmed", or what the sim shows instead.
+    checks = expected_checks(r.events, sim.state.get("data") or {}) if r.ok and r.events else []
+    if checks and sim.state.get("connected"):
+        def _check():
+            ok, why = confirm(checks)
+            voice.say("Confirmed" if ok else why, "readback" if ok else "warning")
+        import threading
+        threading.Thread(target=_check, daemon=True).start()
     out = r.as_dict()
     out["heard"] = text
     out["sim_connected"] = sim.state.get("connected", False)

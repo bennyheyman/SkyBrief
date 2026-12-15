@@ -28,8 +28,9 @@ def _airport_for(callsign):
         return (None, None)
     if not _iata:
         for icao, a in vatspy.airports.items():
-            if a["iata"]:
-                _iata.setdefault(a["iata"].upper(), icao)
+            for code in [a["iata"]] + a.get("aliases", []):
+                if code:
+                    _iata.setdefault(code.upper(), icao)
     first = callsign.upper().split("_")[0]
     icao = first if first in vatspy.airports else _iata.get(first)
     return (icao, vatspy.airports[icao]) if icao else (None, None)
@@ -175,19 +176,56 @@ def route_centers(route_points, data):
     return out
 
 
-def own_flight(callsign, data):
+def _pilot(p, how):
+    return {"status": "connected", "callsign": p.get("callsign", ""), "cid": str(p.get("cid") or ""), "matched_by": how,
+            "lat": p.get("latitude"), "lon": p.get("longitude"),
+            "altitude": p.get("altitude"), "groundspeed": p.get("groundspeed"),
+            "squawk": p.get("transponder"), "flight_plan": _fp(p.get("flight_plan") or {})}
+
+
+def own_flight(callsign, data, cid="", pos=None):
+    """Find you on VATSIM: by your VATSIM ID, then the callsign, then where your plane actually is.
+
+    The position match catches the common case of connecting in vPilot under a different callsign
+    than the one in the SimBrief plan. pos is (lat, lon, altitude_ft) from the sim, or None.
+    """
     cs = (callsign or "").upper()
-    if not cs:
+    cid = str(cid or "").strip()
+    pilots = [p for p in (data.get("pilots") or []) if isinstance(p, dict)]
+    if cid:
+        for p in pilots:
+            if str(p.get("cid") or "") == cid:
+                return _pilot(p, "cid")
+    if cs:
+        for p in pilots:
+            if str(p.get("callsign") or "").upper() == cs:
+                return _pilot(p, "callsign")
+    try:
+        lat, lon, alt = (float(x) for x in pos)
+    except (TypeError, ValueError):
+        lat = None
+    if lat is not None:
+        near = []
+        for p in pilots:
+            try:
+                d = _nm(lat, lon, float(p["latitude"]), float(p["longitude"]))
+                dz = abs(float(p.get("altitude") or 0) - alt)
+            except (KeyError, TypeError, ValueError):
+                continue
+            # VATSIM reports positions every ~15 s, so allow for movement (up to ~2.5 nm at jet speeds).
+            if d <= 3 and dz <= 1500:
+                near.append((d + dz / 1000, p))
+        near.sort(key=lambda t: t[0])
+        # Only trust it when one plane clearly fits (a busy gate area can hold several).
+        if len(near) == 1 or (len(near) > 1 and near[1][0] - near[0][0] > 1.0):
+            return _pilot(near[0][1], "position")
+    if cs:
+        for p in data.get("prefiles") or []:
+            if str(p.get("callsign") or "").upper() == cs:
+                return {"status": "prefiled", "callsign": p.get("callsign", ""), "flight_plan": _fp(p.get("flight_plan") or {})}
+    if not cs and not cid and lat is None:
         return None
-    for p in data.get("pilots", []):
-        if p.get("callsign", "").upper() == cs:
-            return {"status": "connected", "lat": p.get("latitude"), "lon": p.get("longitude"),
-                    "altitude": p.get("altitude"), "groundspeed": p.get("groundspeed"),
-                    "squawk": p.get("transponder"), "flight_plan": _fp(p.get("flight_plan") or {})}
-    for p in data.get("prefiles", []):
-        if p.get("callsign", "").upper() == cs:
-            return {"status": "prefiled", "flight_plan": _fp(p.get("flight_plan") or {})}
-    return {"status": "not found"}
+    return {"status": "not found", "callsign": cs}
 
 
 def _fp(fp):
@@ -197,7 +235,7 @@ def _fp(fp):
         ("assigned_squawk", "assigned_transponder"), ("remarks", "remarks")]}
 
 
-def summary(ofp, callsign):
+def summary(ofp, callsign, cid="", pos=None):
     data = get_data()
     dep, arr, altn = ofp["origin"]["icao"], ofp["destination"]["icao"], ofp["alternate"]["icao"]
     return {
@@ -207,7 +245,7 @@ def summary(ofp, callsign):
         "arrival": airport_atc(arr, data),
         "alternate": airport_atc(altn, data) if altn else None,
         "enroute": route_centers(ofp["route_points"], data),
-        "own_flight": own_flight(callsign, data),
+        "own_flight": own_flight(callsign, data, cid, pos),
     }
 
 
@@ -219,9 +257,10 @@ def _nm(lat1, lon1, lat2, lon2):
     return 3440.065 * math.acos(max(-1.0, min(1.0, c)))
 
 
-def map_layers(center=None, traffic_radius_nm=150, own_callsign=""):
-    """Everything the live map needs: center polygons, airport controllers, nearby traffic."""
-    data = get_data()
+def map_layers(center=None, traffic_radius_nm=150, own_callsign="", fresh=False):
+    """Everything the live map needs: center polygons, airport controllers, nearby traffic.
+    fresh: the Refresh button. VATSIM itself only updates every 15 seconds, so 5 s is as fresh as it gets."""
+    data = get_data(5 if fresh else 15)
     centers, airports = [], {}
     for c in data.get("controllers", []):
         if not _is_atc(c):

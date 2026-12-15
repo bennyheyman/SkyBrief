@@ -122,6 +122,9 @@ async function logout(req, env) {
 // Google sign-in (OAuth code flow). ?link=CODE also signs the desktop app in.
 async function googleStart(req, env) {
   const url = new URL(req.url);
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET)
+    return new Response("Google sign-in isn't switched on yet. Please sign up with your email and a password instead.",
+      { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
   const state = randomToken(16) + "." + (url.searchParams.get("link") || "");
   const p = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID, redirect_uri: env.SITE_URL + "/auth/google/callback", response_type: "code",

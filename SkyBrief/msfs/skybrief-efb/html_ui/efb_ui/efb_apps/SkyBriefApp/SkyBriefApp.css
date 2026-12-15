@@ -1,9 +1,15 @@
-.skybrief-efb { position: relative; width: 100%; height: 100%; background: #0b0f14; display: flex; flex-direction: column; }
-.skybrief-efb iframe { flex: 1 1 auto; width: 100%; height: 100%; border: 0; display: none; }
-.skybrief-efb .sb-offline { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  color: #e6edf3; text-align: center; padding: 40px; font-size: 22px; }
+/* Absolute positioning on purpose: the sim's browser engine sizes flex children and % heights unreliably. */
+.skybrief-efb { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #0b0f14; overflow: hidden; }
+.skybrief-efb iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; display: block; visibility: hidden; background: #0b0f14; }
+.skybrief-efb .sb-offline { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; color: #e6edf3; text-align: center; padding: 40px; font-size: 22px; z-index: 2; background: #0b0f14; }
 .skybrief-efb .sb-logo { font-size: 44px; font-weight: bold; letter-spacing: 2px; margin-bottom: 16px; }
 .skybrief-efb .g { color: #3ee07f; } .skybrief-efb .m { color: #ff5ce6; }
-.skybrief-efb .sb-dim { color: #8b98a7; font-size: 18px; max-width: 600px; }
-.skybrief-efb.online iframe { display: block; }
-.skybrief-efb.online .sb-offline { display: none; }
+.skybrief-efb .sb-dim { color: #8b98a7; font-size: 18px; max-width: 640px; margin-top: 8px; }
+.skybrief-efb .sb-err { color: #ffd7d7; background: #3a1215; border: 1px solid #ff6b6b; border-radius: 8px; padding: 10px 14px;
+  font: 15px monospace; max-width: 720px; margin-top: 16px; text-align: left; white-space: pre-wrap; display: none; }
+.skybrief-efb .sb-retry { margin-top: 18px; padding: 10px 26px; font-size: 18px; color: #3ee07f; background: #10301f;
+  border: 1px solid #3ee07f; border-radius: 10px; display: none; }
+.skybrief-efb.ready iframe { visibility: visible; }
+.skybrief-efb.ready .sb-offline { display: none; }
+.skybrief-efb.failed .sb-err, .skybrief-efb.failed .sb-retry { display: block; }

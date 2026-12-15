@@ -1,3 +1,28 @@
+# SkyBrief 0.6.1
+
+Fixes and features from the first real test flights.
+
+**New**
+- **Radio playback:** hear any transmission from the last 30 minutes again, including your own readbacks (Clearance tab). Or hold your copilot button and say "say again". No key needed; recordings never leave your PC.
+- **The copilot confirms commands:** after a voice command it checks the sim and says "Confirmed", or what the sim shows instead.
+- **Gear up at positive rate:** the copilot raises the gear and confirms "Gear is up" (planes with retractable gear; can be turned off).
+- **Logbook status and remarks:** mark flights Complete, Diverted or Incomplete and add notes. Landing somewhere other than planned marks it Diverted, and a flight that ends in the air is saved as Incomplete instead of being lost.
+- **Live map Refresh button**, and how long each controller has been online (map and ATC list).
+- **Cirrus SF50 Vision Jet:** checklist and flap/gear speed limits for the copilot.
+- VATSIM ID (CID) setting.
+
+**Fixes**
+- **SimBrief "'list' object has no attribute 'get'":** plans with more than one alternate airport now load.
+- **VATSIM "not connected" when you were:** SkyBrief now finds you by VATSIM ID, callsign or where your plane is, so a different callsign in vPilot than in SimBrief works. The status also shows without a SimBrief plan.
+- **Top-down ATC:** split controllers like LAX_S_DEP are now matched to their airport, so Van Nuys gets "call LA Departure" instead of "no ATC". The Copilot tab now uses top-down coverage too.
+- **VATSIM text clearances** in the "FLIGHT ... BEACON ... MAINTAIN ... EXP" format are now read: route, squawk, altitudes and ground frequency.
+- **Flight phase:** one odd reading from the sim no longer makes SkyBrief think you've already flown ("taxi to gate" or "landing roll" before takeoff).
+- **80 knots callout** now works in single-lever jets and with autothrottle.
+- **Radio commands:** "stand by" as two words works, and numbers said in groups ("one twenty-two point eight", "speed two fifty") are understood.
+- **EFB app:** works in the sim's older browser engine, and shows an error instead of a blank screen if something goes wrong.
+- **API keys:** a key cut off while pasting is caught when you save it, with a clear message.
+- The ATC listener ignores nonstop noise (engine sound, ATIS loops) instead of transcribing it.
+
 # SkyBrief 0.6.0
 
 First public release. Free.

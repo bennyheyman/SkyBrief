@@ -1,0 +1,309 @@
+{
+  "aircraft": "Cirrus SF50 Vision Jet",
+  "match": [
+    "Vision Jet",
+    "SF50",
+    "SF-50",
+    "Cirrus Vision"
+  ],
+  "source": "Written by the SkyBrief developer for MSFS 2024. Sim use only.",
+  "version": 1,
+  "lists": [
+    {
+      "phase": "PREFLIGHT",
+      "name": "Preflight inspection",
+      "items": [
+        [
+          "Wheel chocks",
+          "REMOVED"
+        ],
+        [
+          "Engine covers",
+          "REMOVED"
+        ],
+        [
+          "Left wing fuel cap",
+          "SECURE"
+        ],
+        [
+          "Left pitot cover",
+          "REMOVED"
+        ],
+        [
+          "Left aileron",
+          "CONDITION AND FREE MOVEMENT"
+        ],
+        [
+          "Left flap",
+          "CONDITION AND FREE MOVEMENT"
+        ],
+        [
+          "Left main landing gear",
+          "CONDITION"
+        ],
+        [
+          "Left fuselage: baggage door",
+          "SECURE"
+        ],
+        [
+          "External power service door",
+          "SECURE"
+        ],
+        [
+          "Empennage: ruddervators",
+          "CONDITION AND MOVEMENT"
+        ],
+        [
+          "Right fuselage: oil check panel door",
+          "SECURE"
+        ],
+        [
+          "Right main landing gear",
+          "CONDITION"
+        ],
+        [
+          "Right flap",
+          "CONDITION"
+        ],
+        [
+          "Right aileron",
+          "CONDITION AND MOVEMENT"
+        ],
+        [
+          "Right pitot cover",
+          "REMOVED"
+        ],
+        [
+          "Right wing fuel cap",
+          "SECURE"
+        ],
+        [
+          "Nose gear",
+          "CONDITION"
+        ]
+      ]
+    },
+    {
+      "phase": "PREFLIGHT",
+      "name": "Before starting engines",
+      "items": [
+        [
+          "Preflight inspection",
+          "COMPLETE"
+        ],
+        [
+          "Parking brake",
+          "SET"
+        ],
+        [
+          "Battery switches (switch panel, under the electrical bracket, in front of the PFD)",
+          "ON"
+        ],
+        [
+          "Generator switches (switch panel, under the electrical bracket, in front of the PFD)",
+          "ON"
+        ]
+      ]
+    },
+    {
+      "phase": "PREFLIGHT",
+      "name": "Initialization (middle GTC)",
+      "items": [
+        [
+          "Initial fuel: FOB SYNC",
+          "PRESS, CONFIRM"
+        ],
+        [
+          "Check mark",
+          "NEXT"
+        ],
+        [
+          "Weight & Balance > Aircraft Loading: copilot weight",
+          "YOUR WEIGHT"
+        ],
+        [
+          "Passengers and baggage",
+          "AS NEEDED"
+        ],
+        [
+          "Fuel page",
+          "SKIP, NEXT"
+        ],
+        [
+          "Active flight plan: ADD ORIGIN",
+          "DEPARTURE AIRPORT (e.g. KVNY)"
+        ],
+        [
+          "IFR clearance (VATSIM, SayIntentions or other ATC; offline: your filed or preferred route)",
+          "OBTAINED"
+        ],
+        [
+          "Read the clearance: route = fixes and airways in order; BEACON = squawk; MAINTAIN = initial altitude; EXP = expected altitude; CTC GND = ground frequency",
+          "UNDERSTOOD"
+        ],
+        [
+          "Departure procedure (SID)",
+          "LOAD IF GIVEN (none = start at the first fix)"
+        ],
+        [
+          "Route in clearance order: fixes with ADD WAYPOINT; airways (e.g. V518) by tapping the fix before it > LOAD AIRWAY > pick the exit fix",
+          "ENTERED"
+        ],
+        [
+          "ADD DESTINATION (e.g. KSAN)",
+          "ENTERED"
+        ],
+        [
+          "Takeoff data (runway from ATC, e.g. 34L)",
+          "ENTERED"
+        ],
+        [
+          "Initialization > ACCEPT INITIALIZATION",
+          "PRESS"
+        ]
+      ]
+    },
+    {
+      "phase": "PREFLIGHT",
+      "name": "Starting engines",
+      "items": [
+        [
+          "Strobe lights (EXT LIGHTS bracket, in front of the PFD)",
+          "ON"
+        ],
+        [
+          "Thrust lever",
+          "IDLE (double-check)"
+        ],
+        [
+          "Brakes",
+          "HOLD (only if parking brake is off)"
+        ],
+        [
+          "All doors",
+          "CLOSED"
+        ],
+        [
+          "Pushback",
+          "IF NECESSARY"
+        ],
+        [
+          "Squawk code (GTC > NAV/COM)",
+          "SET (from clearance, e.g. 4622)"
+        ],
+        [
+          "Engine knob",
+          "RUN"
+        ],
+        [
+          "Engine button (press while the engine knob is set to RUN to start the engine)",
+          "PRESS"
+        ],
+        [
+          "Engine instruments (PROBE HEAT OFF and OXYGEN OFF warnings are normal here; fixed in the next steps)",
+          "MONITOR"
+        ],
+        [
+          "Engine ice protection",
+          "AS REQUIRED"
+        ],
+        [
+          "Master oxygen switch (switch panel in front of the PFD, no labeled section of its own)",
+          "ON"
+        ],
+        [
+          "Avionics initialization",
+          "COMPLETE (double-check)"
+        ],
+        [
+          "Bleed switch (front panel, next to the master oxygen switch)",
+          "BLEED"
+        ]
+      ]
+    },
+    {
+      "phase": "PREFLIGHT",
+      "name": "Before taxi",
+      "items": [
+        [
+          "COM, NAV and GPS",
+          "SET (double-check)"
+        ],
+        [
+          "Altimeter",
+          "SET AND CHECKED"
+        ],
+        [
+          "Transponder",
+          "SET"
+        ],
+        [
+          "Heading bug",
+          "RUNWAY HEADING"
+        ],
+        [
+          "Initial altitude (autopilot panel)",
+          "SET (from clearance, e.g. 4000)"
+        ],
+        [
+          "Flight controls",
+          "FREE AND CORRECT"
+        ],
+        [
+          "Pitch trim (MFD pitch trim gauge: arrow blue, in the green TAKEOFF bar, about 4 degrees)",
+          "SET FOR TAKEOFF"
+        ],
+        [
+          "Flaps",
+          "50%"
+        ],
+        [
+          "TO/GA button (side of the yoke)",
+          "PRESS"
+        ],
+        [
+          "Flight director",
+          "ON"
+        ],
+        [
+          "Taxi clearance",
+          "OBTAINED"
+        ],
+        [
+          "Parking brake",
+          "RELEASE"
+        ]
+      ]
+    },
+    {
+      "phase": "TAXI_OUT",
+      "name": "Before takeoff",
+      "items": [
+        [
+          "Landing lights (front panel, EXT LIGHTS)",
+          "AS REQUIRED"
+        ],
+        [
+          "Pitot heat (next to the bleed switch)",
+          "ON"
+        ],
+        [
+          "Engine ice protection",
+          "AS REQUIRED"
+        ],
+        [
+          "Wing and stabilizer ice protection",
+          "OFF"
+        ],
+        [
+          "Trim",
+          "SET"
+        ],
+        [
+          "Flaps",
+          "50%"
+        ]
+      ]
+    }
+  ]
+}

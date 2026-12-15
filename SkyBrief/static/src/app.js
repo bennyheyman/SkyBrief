@@ -47,6 +47,7 @@ async function loadSettings() {
   $("#s-sb-id").value = s.simbrief_id || "";
   $("#s-hoppie").placeholder = s.hoppie_logon ? "Saved (type to change)" : "From hoppie.nl/acars";
   $("#s-cs").value = s.callsign || "";
+  $("#s-cid").value = s.vatsim_cid || "";
   $("#s-chime").checked = !!s.chime;
   $("#s-read").checked = !!s.read_aloud;
   $("#s-speakbrief").checked = !!s.speak_briefing;
@@ -65,7 +66,7 @@ async function loadSettings() {
 $("#btn-save").onclick = async () => {
   await api("/api/settings", {
     simbrief_user: $("#s-sb-user").value.trim(), simbrief_id: $("#s-sb-id").value.trim(),
-    hoppie_logon: $("#s-hoppie").value.trim(), callsign: $("#s-cs").value.trim().toUpperCase(),
+    hoppie_logon: $("#s-hoppie").value.trim(), callsign: $("#s-cs").value.trim().toUpperCase(), vatsim_cid: $("#s-cid").value.replace(/\D/g, ""),
     chime: $("#s-chime").checked, read_aloud: $("#s-read").checked, speak_briefing: $("#s-speakbrief").checked,
     traffic_radius_nm: +$("#s-radius").value || 150,
     text_scale_desktop: +$("#s-ts-d").value, text_scale_insim: +$("#s-ts-i").value,
@@ -100,7 +101,7 @@ const TOGGLES = [
   ["Approach", [["alt_2500", "2500"], ["alt_1000", "1000"], ["alt_500", "500"], ["hundred_above", "100 above"], ["minimums", "Minimums"], ["countdown", "50-40-30-20-10"]]],
   ["Rollout and deviations", [["spoilers", "Spoilers deployed"], ["reversers", "Reversers normal"], ["dev_speed", "Speed deviation"], ["dev_loc_gs", "Localizer/glideslope"]]],
   ["Safety Watch", [["safety_bank", "Bank angle"], ["safety_speed", "Overspeed / low speed"], ["safety_flap_gear", "Flap and gear speeds"], ["safety_config", "Takeoff and landing config"], ["safety_unstable", "Unstable approach"], ["safety_fuel", "Fuel vs plan"]]],
-  ["Routine (copilot does these)", [["routine_lights", "Lights"], ["routine_signs", "Seatbelt signs"], ["routine_xpdr", "Squawk from clearance"], ["routine_altimeter", "Altimeter at transition"]]],
+  ["Routine (copilot does these)", [["routine_lights", "Lights"], ["routine_signs", "Seatbelt signs"], ["routine_xpdr", "Squawk from clearance"], ["routine_altimeter", "Altimeter at transition"], ["routine_gear", "Gear up at positive rate"]]],
 ];
 async function loadCopilotOptions() {
   try {
@@ -257,8 +258,21 @@ function renderBar() {
 }
 
 /* ---------- VATSIM ---------- */
+function renderVatsimPill(me) {
+  me = me || {};
+  const st = { connected: ["ok", "Connected"], prefiled: ["warn", "Prefiled"], "not found": ["", "Not connected"] }[me.status] || ["", "Unknown"];
+  $("#p-vatsim").className = "pill " + st[0];
+  $("#p-vatsim").textContent = "VATSIM: " + st[1] + (me.status === "connected" && me.plan_callsign ? ` as ${me.callsign}` : "");
+  $("#p-vatsim").title = me.status === "connected"
+    ? `Connected as ${me.callsign || "?"}` + (me.plan_callsign ? ` (your SimBrief plan says ${me.plan_callsign}; SkyBrief uses ${me.callsign})` : "")
+    : me.status === "not found" ? "Not on VATSIM yet. Connect in vPilot with your plane in the sim and SkyBrief finds you within 30 seconds." : "";
+}
+
 async function loadVatsim() {
-  if (!S.ofp) return;
+  if (!S.ofp) {
+    try { renderVatsimPill((await api("/api/vatsim/me")).own_flight); } catch (e) { /* offline: leave the pill */ }
+    return;
+  }
   try {
     S.vatsim = await api("/api/vatsim");
     renderATC();
@@ -279,9 +293,17 @@ function ctlNote(c) {
   if (!c.info && !c.hoppie) return "";
   return `<div class="ctl-note">${c.hoppie ? `<span class="pill ok">Text clearance: ${esc(c.hoppie)}</span> ` : ""}${linkify(c.info || "")}</div>`;
 }
+/* How long a controller has been online, from VATSIM's logon time: "2 h 15 min". */
+function onlineFor(logon) {
+  const t = Date.parse(logon || "");
+  if (!t) return "";
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return m < 1 ? "just now" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+function onlineTag(c) { const o = onlineFor(c.logon_time); return o ? `<span class="online-for" title="Online since ${esc(new Date(Date.parse(c.logon_time)).toISOString().slice(11, 16))}Z">online ${o}</span>` : ""; }
 function atcRow(c) {
   return `<div class="atc"><span class="fac ${esc(c.facility)}">${esc(c.facility)}</span>
-    <div><b>${esc(c.callsign)}</b>${c.sector ? ` <span class="hint">· ${esc(c.sector)}</span>` : ""}<div class="hint">${esc(c.name)}</div>${ctlNote(c)}</div>
+    <div><b>${esc(c.callsign)}</b>${c.sector ? ` <span class="hint">· ${esc(c.sector)}</span>` : ""}<div class="hint">${esc(c.name)}${c.logon_time ? " · " + onlineTag(c) : ""}</div>${ctlNote(c)}</div>
     <span class="freq">${esc(c.frequency)}</span></div>`;
 }
 function atisRow(a) {
@@ -297,9 +319,7 @@ function aptCard(title, a) {
 
 function renderATC() {
   const v = S.vatsim, me = v.own_flight || {};
-  const st = { connected: ["ok", "Connected"], prefiled: ["warn", "Prefiled"], "not found": ["", "Not connected"] }[me.status] || ["", "Unknown"];
-  $("#p-vatsim").className = "pill " + st[0];
-  $("#p-vatsim").textContent = "VATSIM: " + st[1];
+  renderVatsimPill(me);
   const code = (a) => (a && a.atis[0] && a.atis[0].code) || "-";
   $("#b-atis-dep").textContent = code(v.departure);
   $("#b-atis-arr").textContent = code(v.arrival);
@@ -478,16 +498,21 @@ function drawRoute() {
   if (!S.sim?.connected) M.map.fitBounds(line.getBounds(), { padding: [40, 40] });
 }
 
-async function loadMapLayers() {
+async function loadMapLayers(fresh) {
+  const btn = $("#l-refresh");
+  if (fresh) { btn.disabled = true; btn.textContent = "⟳ Refreshing…"; }
   try {
-    const d = await api("/api/map");
+    const d = await api("/api/map" + (fresh ? "?fresh=1" : ""));
+    const up = Date.parse(d.updated || "");
+    $("#l-updated").textContent = up ? `VATSIM data from ${new Date(up).toISOString().slice(11, 19)}Z` : "";
     M.centers.clearLayers(); M.airports.clearLayers(); M.traffic.clearLayers();
     L.geoJSON(d.centers, {
       style: (f) => ({ color: f.properties.fss ? "#5cd0f0" : "#3ee07f", weight: 1.5, fillOpacity: 0.08 }),
       onEachFeature: (f, layer) => {
         const p = f.properties;
         layer.bindTooltip(`${p.callsign} ${p.frequency}`, { permanent: true, direction: "center", className: "lbl" });
-        layer.bindPopup(`<b>${esc(p.callsign)}</b> · ${esc(p.frequency)}<br>${esc(p.sector)}<br><span class="hint">${esc(p.name)}</span>`);
+        layer.bindPopup(`<b>${esc(p.callsign)}</b> · ${esc(p.frequency)}<br>${esc(p.sector)}<br><span class="hint">${esc(p.name)}</span>`
+          + (p.logon_time ? `<br>${onlineTag(p)}` : "") + (p.info ? `<div class="ctl-note" style="max-width:280px">${linkify(p.info)}</div>` : ""));
       },
     }).addTo(M.centers);
     d.airports.forEach((a) => {
@@ -496,7 +521,7 @@ async function loadMapLayers() {
       const boxes = facs.map((f) => `<span style="background:${FAC_COLOR[f]};color:#0b0f14;font:700 10px var(--mono);padding:0 3px;border-radius:3px;margin-right:1px">${f[0]}</span>`).join("")
         + (a.atis ? `<span style="background:#ff5ce6;color:#0b0f14;font:700 10px var(--mono);padding:0 3px;border-radius:3px">${esc(a.atis)}</span>` : "");
       L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "", iconSize: [80, 16], iconAnchor: [-6, 8], html: `<div style="white-space:nowrap"><b style="font:600 11px var(--mono);color:#e6edf3;margin-right:4px">${esc(a.icao)}</b>${boxes}</div>` }) })
-        .bindPopup(`<b>${esc(a.icao)}</b> ${esc(a.name)}<br>` + a.controllers.map((c) => `${esc(c.callsign)} <b style="color:var(--green)">${esc(c.frequency)}</b>`).join("<br>"))
+        .bindPopup(`<b>${esc(a.icao)}</b> ${esc(a.name)}<br>` + a.controllers.map((c) => `${esc(c.callsign)} <b style="color:var(--green)">${esc(c.frequency)}</b>${c.logon_time ? ` · ${onlineTag(c)}` : ""}`).join("<br>"))
         .addTo(M.airports);
       L.circleMarker([a.lat, a.lon], { radius: 4, color: "#e6edf3", weight: 1, fillColor: FAC_COLOR[facs[facs.length - 1]] || "#888", fillOpacity: 1 }).addTo(M.airports);
     });
@@ -504,8 +529,13 @@ async function loadMapLayers() {
       .bindTooltip(`${t.callsign} ${t.type} ${Math.round((t.alt || 0) / 100)}`, { direction: "right", className: "lbl", offset: [8, 0] })
       .bindPopup(`<b>${esc(t.callsign)}</b> ${esc(t.type)}<br>${esc(t.dep)} → ${esc(t.arr)}<br>${fmt(t.alt)} ft · ${t.gs} kt`)
       .addTo(M.traffic));
-  } catch (e) { /* VATSIM unreachable; try again next cycle */ }
+  } catch (e) {
+    if (fresh) $("#l-updated").textContent = "Couldn't reach VATSIM. Try again in a moment.";
+  } finally {
+    btn.disabled = false; btn.textContent = "⟳ Refresh";
+  }
 }
+$("#l-refresh").onclick = () => loadMapLayers(true);
 
 /* ---------- AI features: assistant + radio ---------- */
 const ITEM_LABEL = { altitude_ft: "Altitude", flight_level: "FL", heading: "Heading", speed_kt: "Speed", squawk: "Squawk",
@@ -564,9 +594,16 @@ $("#s-keysave").onclick = async () => {
   const body = {};
   if ($("#s-akey").value.trim()) body.anthropic_key = $("#s-akey").value.trim();
   if ($("#s-okey").value.trim()) body.openai_key = $("#s-okey").value.trim();
-  await api("/api/settings", body);
+  try {
+    await api("/api/settings", body);
+  } catch (e) {
+    $("#s-keymsg").textContent = e.message;
+    $("#s-keymsg").style.color = "var(--red)";
+    return;
+  }
   $("#s-akey").value = ""; $("#s-okey").value = "";
-  $("#s-keymsg").textContent = "Saved. Keys stay on this PC.";
+  $("#s-keymsg").style.color = "";
+  $("#s-keymsg").textContent = "Saved. Keys stay on this PC. Press Test keys to check them.";
   await loadSettings(); pollAI();
 };
 $("#s-keytest").onclick = async () => {
@@ -581,6 +618,7 @@ async function loadAIOptions() {
     $("#s-natv").innerHTML = o.voices.map((v) => `<option value="${esc(v.id)}">${esc(v.name)}</option>`).join("");
     const s = S.settings;
     $("#s-ail").checked = s.ai_listener !== false;
+    $("#s-rec").checked = s.radio_record !== false;
     $("#s-aiauto").checked = s.ai_autofill !== false;
     $("#s-nat").checked = s.natural_voice !== false;
     $("#s-natv").value = s.natural_voice_name || "onyx";
@@ -588,6 +626,8 @@ async function loadAIOptions() {
     renderVp(s);
     $("#s-akey").placeholder = s.anthropic_key ? "Saved (type to replace)" : "sk-ant-…";
     $("#s-okey").placeholder = s.openai_key ? "Saved (type to replace)" : "sk-…";
+    const bad = s.anthropic_key_problem || s.openai_key_problem;
+    if (bad) { $("#s-keymsg").textContent = "Your saved key has a problem: " + bad; $("#s-keymsg").style.color = "var(--red)"; }
   } catch (e) { /* ignore */ }
 }
 function renderVp(p) {
@@ -598,10 +638,59 @@ $("#s-vpbind").onclick = async () => {
   $("#s-vpbtn").textContent = "Press it now…";
   const t = setInterval(async () => { const p = await api("/api/ptt"); if (!p.binding) { clearInterval(t); renderVp(p); } }, 500);
 };
-["#s-ail", "#s-aiauto", "#s-nat", "#s-natv", "#s-aildev"].forEach((id) => $(id).addEventListener("change", () => api("/api/settings", {
-  ai_listener: $("#s-ail").checked, ai_autofill: $("#s-aiauto").checked, natural_voice: $("#s-nat").checked,
+["#s-ail", "#s-rec", "#s-aiauto", "#s-nat", "#s-natv", "#s-aildev"].forEach((id) => $(id).addEventListener("change", () => api("/api/settings", {
+  ai_listener: $("#s-ail").checked, radio_record: $("#s-rec").checked, ai_autofill: $("#s-aiauto").checked, natural_voice: $("#s-nat").checked,
   natural_voice_name: $("#s-natv").value, ai_listener_device: $("#s-aildev").value === "" ? null : +$("#s-aildev").value,
 }).then(loadSettings)));
+
+/* ---------- radio playback ---------- */
+const PB = { sig: "", audio: null };
+function fmtSecs(s) { return s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s * 10) / 10}s`; }
+async function pbPlay(body) {
+  try {
+    const r = await api("/api/radio/play", body);
+    if (!r.here) {   // no audio player on the PC (or you're on a tablet): play it on this screen
+      if (PB.audio) PB.audio.pause();
+      PB.audio = new Audio(`/api/radio/${r.id}.wav`);
+      PB.audio.play().catch(() => {});
+    }
+    document.querySelectorAll(".pb-row.playing").forEach((e) => e.classList.remove("playing"));
+    const row = document.querySelector(`.pb-row[data-id="${r.id}"]`);
+    if (row) { row.classList.add("playing"); setTimeout(() => row.classList.remove("playing"), 4000); }
+  } catch (e) {
+    $("#pb-state").textContent = e.message.includes("Nothing") ? "Nothing yet" : "Can't play";
+  }
+}
+async function loadRadio() {
+  let r;
+  try { r = await api("/api/radio"); } catch (e) { return; }
+  const st = r.error ? ["", "Problem"] : !r.record ? ["", "Off"] : r.state === "off" ? ["", "Starts when you fly"] : ["ok", "Recording"];
+  $("#pb-state").className = "pill " + st[0];
+  $("#pb-state").textContent = st[1];
+  $("#pb-state").title = r.error || "";
+  const only = $("#pb-only").checked;
+  const list = (r.recordings || []).filter((x) => !only || x.to_us);
+  const sig = only + "|" + list.map((x) => x.id + x.text + x.to_us).join(",");
+  if (sig === PB.sig) return;
+  PB.sig = sig;
+  if (!list.length) {
+    $("#pb-list").innerHTML = `<div class="empty">${only ? "No calls to you yet." : "Nothing recorded yet. While you fly, SkyBrief keeps every transmission you hear on frequency, and your own, for 30 minutes so you can hear them again."}</div>`;
+    return;
+  }
+  $("#pb-list").innerHTML = list.map((x) => {
+    const who = x.kind === "you" ? "You" : x.to_us ? (x.station || "ATC") + " → you" : x.station || "On frequency";
+    return `<div class="pb-row ${x.kind === "you" ? "you" : x.to_us ? "tome" : ""}" data-id="${x.id}">
+      <button class="pb-play" data-id="${x.id}" aria-label="Play">▶</button>
+      <div class="pb-main"><div class="meta"><span>${esc(who)}</span><span>${esc(x.time)} · ${fmtSecs(x.seconds)}</span></div>
+      <div class="pb-text">${x.text ? esc(x.text) : `<span class="dim">${x.kind === "you" ? "Your transmission" : "Transmission"} (add an AI key to see the words)</span>`}</div></div></div>`;
+  }).join("");
+}
+$("#pb-list").addEventListener("click", (e) => { const b = e.target.closest(".pb-play"); if (b) pbPlay({ id: +b.dataset.id }); });
+$("#pb-last-me").onclick = () => pbPlay({ last: "to_me" });
+$("#pb-last").onclick = () => pbPlay({ last: "radio" });
+$("#pb-last-you").onclick = () => pbPlay({ last: "you" });
+$("#pb-only").onchange = () => { PB.sig = ""; loadRadio(); };
+$("#pb-clear").onclick = async () => { await api("/api/radio/clear", {}); PB.sig = ""; loadRadio(); };
 
 /* ---------- first-run wizard + inside MSFS ---------- */
 const WZ = { step: 0, n: 7 };
@@ -883,9 +972,9 @@ async function loadLogbook() {
     const r = await api("/api/logbook");
     $("#lb-rec").style.display = r.recording ? "" : "none";
     if (!r.flights.length) { $("#lb-list").innerHTML = `<div class="empty">Flights are logged automatically from takeoff to landing.</div>`; return; }
-    $("#lb-list").innerHTML = `<table class="lb"><tr><th>Date</th><th>Route</th><th>Aircraft</th><th>Time</th><th>Landing</th><th>Grade</th><th>VATSIM</th></tr>` +
+    $("#lb-list").innerHTML = `<table class="lb"><tr><th>Date</th><th>Route</th><th>Status</th><th>Aircraft</th><th>Time</th><th>Landing</th><th>Grade</th><th>VATSIM</th></tr>` +
       r.flights.map((f) => `<tr class="lbrow ${f.id === LB.sel ? "sel" : ""}" data-id="${esc(f.id)}">
-        <td>${esc((f.takeoff_utc || "").slice(0, 10))}</td><td>${esc(f.dep || "?")} → ${esc(f.arr || "?")}</td>
+        <td>${esc((f.takeoff_utc || "").slice(0, 10))}</td><td>${esc(f.dep || "?")} → ${esc(f.arr || "?")}</td><td>${statusPill(f.status)}</td>
         <td style="font-family:var(--sans)">${esc(f.aircraft || "")}</td><td>${hm(f.minutes)}</td>
         <td>${f.landing ? esc(f.landing.rate_fpm) + " fpm" : "-"}</td>
         <td>${f.landing ? `<span class="grade ${gradeClass(f.landing.grade)}">${esc(f.landing.grade)}</span>` : "-"}</td>
@@ -914,12 +1003,30 @@ function lineChart(el, pts, color, events) {
   el.innerHTML = `<div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${marks}<path d="${path}" fill="none" stroke="${color}" stroke-width="2"/>${xt}</svg></div>`;
 }
 
+const STATUS_LABEL = { complete: ["ok", "Complete"], diverted: ["warn", "Diverted"], incomplete: ["bad", "Incomplete"] };
+function statusPill(s) { const x = STATUS_LABEL[s || "complete"] || STATUS_LABEL.complete; return `<span class="pill ${x[0]}">${x[1]}</span>`; }
+async function saveFlightInfo(body) {
+  if (!LB.sel) return;
+  try {
+    await api("/api/logbook/" + encodeURIComponent(LB.sel), body);
+    $("#lb-status-msg").textContent = "Saved";
+    setTimeout(() => ($("#lb-status-msg").textContent = ""), 2000);
+    loadLogbook();
+  } catch (e) { $("#lb-status-msg").textContent = e.message; }
+}
+$("#lb-status").onchange = () => saveFlightInfo({ status: $("#lb-status").value });
+$("#lb-remarks-save").onclick = () => saveFlightInfo({ remarks: $("#lb-remarks").value });
+
 async function showFlight(id) {
   LB.sel = id;
   document.querySelectorAll("#lb-list tr[data-id]").forEach((tr) => tr.classList.toggle("sel", tr.dataset.id === id));
   const f = await api("/api/logbook/" + encodeURIComponent(id));
   $("#lb-detail").style.display = "";
-  $("#lb-title").textContent = `${f.dep || "?"} → ${f.arr || "?"} · ${f.callsign || ""} · ${(f.takeoff_utc || "").replace("T", " ").slice(0, 16)}Z`;
+  $("#lb-title").textContent = `${f.dep || "?"} → ${f.arr || "?"} · ${f.callsign || ""} · ${(f.takeoff_utc || "").replace("T", " ").slice(0, 16)}Z`
+    + (f.planned_arr && f.arr && f.planned_arr !== f.arr ? ` (planned ${f.planned_arr})` : "");
+  $("#lb-status").value = f.status || "complete";
+  $("#lb-remarks").value = f.remarks || "";
+  $("#lb-status-msg").textContent = "";
   const l = f.landing || {};
   $("#lb-landing").innerHTML = l.grade ? `
     <div class="row" style="align-items:center"><div class="bigg"><span class="grade ${gradeClass(l.grade)}" style="font-size:34px;padding:4px 14px">${esc(l.grade)}</span></div>
@@ -993,8 +1100,11 @@ setInterval(() => { const n = new Date(); $("#b-utc").textContent = n.toISOStrin
   await loadOFP(false);
   loadInbox();
   pollSim();
+  loadVatsim();
   setInterval(loadVatsim, 30000);
   setInterval(loadInbox, 8000);
+  loadRadio();
+  setInterval(() => { if ($("#view-acars").classList.contains("active")) loadRadio(); }, 3000);
   setInterval(pollSim, 1000);
   pollCopilot();
   setInterval(pollCopilot, 2000);
@@ -1004,6 +1114,7 @@ setInterval(() => { const n = new Date(); $("#b-utc").textContent = n.toISOStrin
   setInterval(loadAccount, 30000);
   loadAIOptions();
   msfsStatus("#ms-status");
+  if (window.SB_READY) window.SB_READY();
   try { $("#ver").textContent = "SkyBrief " + (await api("/api/account")).version; } catch (e) { /* ignore */ }
   if (!insim && !S.settings.setup_done && !S.settings.demo) { $("#wizard").style.display = "flex"; wzShow(0); }
   else if (!insim && !S.settings.tour_done) setTimeout(tourStart, 600);

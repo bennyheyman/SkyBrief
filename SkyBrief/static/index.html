@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SkyBrief</title>
+<script src="/static/compat.js"></script>
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -73,6 +74,18 @@
     <h3>Radio: calls to you <span class="pill mag">AI</span> <span class="pill" id="rl-state"></span></h3>
     <div id="rl-log"><div class="empty">Add your AI keys in Settings, and SkyBrief listens to ATC on vPilot, shows calls to your callsign here, checks your readback and sets the squawk, altitude and frequency.</div></div>
   </div>
+  <div class="card" style="margin-top:12px" id="pb-card">
+    <h3>Radio playback <span class="pill" id="pb-state"></span></h3>
+    <div class="row pb-bar">
+      <button class="primary" id="pb-last-me">▶ Last call to me</button>
+      <button id="pb-last">▶ Last transmission</button>
+      <button id="pb-last-you">▶ My last readback</button>
+      <label class="pb-only"><input type="checkbox" id="pb-only" style="width:auto"> Only calls to me</label>
+      <button class="small" id="pb-clear">Clear</button>
+    </div>
+    <div id="pb-list"><div class="empty">Nothing recorded yet. While you fly, SkyBrief keeps every transmission you hear on frequency, and your own, for 30 minutes so you can hear them again.</div></div>
+    <div class="hint">Plays in your headset. Recordings stay on this PC and are never uploaded. Hands busy? Hold your copilot button and say <b>"say again"</b> to replay the last call to you.</div>
+  </div>
   <div class="card" style="margin-top:12px">
     <h3>Messages</h3>
     <div id="inbox"><div class="empty">No messages yet.</div></div>
@@ -109,6 +122,8 @@
     <label><input type="checkbox" id="l-airports" checked>Airport ATC</label>
     <label><input type="checkbox" id="l-traffic" checked>Nearby traffic</label>
     <label><input type="checkbox" id="l-follow" checked>Follow me</label>
+    <button class="small" id="l-refresh" title="Get the latest controllers and traffic from VATSIM">⟳ Refresh</button>
+    <span class="hint" id="l-updated" style="margin:0"></span>
     <div class="spacer" style="flex:1"></div>
     <div class="legend">
       <span><i style="background:var(--green)"></i>Center</span><span><i style="background:var(--red)"></i>Tower</span>
@@ -185,7 +200,16 @@
         <div id="lb-map" style="height:340px;border-radius:8px;overflow:hidden"></div>
       </div>
       <div class="card" style="flex:1 1 300px">
-        <h3>Landing</h3>
+        <h3>Flight status</h3>
+        <div class="row lb-status-row">
+          <select id="lb-status" style="flex:0 0 auto">
+            <option value="complete">Complete</option><option value="diverted">Diverted</option><option value="incomplete">Incomplete</option>
+          </select>
+          <span class="hint" id="lb-status-msg" style="margin:0"></span>
+        </div>
+        <textarea id="lb-remarks" rows="3" placeholder="Remarks: amendments, diversions, what happened…" style="width:100%;margin-top:8px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
+        <div style="text-align:right;margin-top:6px"><button class="small" id="lb-remarks-save">Save remarks</button></div>
+        <h3 style="margin-top:14px">Landing</h3>
         <div id="lb-landing"></div>
         <h3 style="margin-top:14px">Events</h3>
         <div id="lb-events"></div>
@@ -245,6 +269,7 @@
       <label>or SimBrief Pilot ID</label><input id="s-sb-id">
       <label>Hoppie logon code</label><input id="s-hoppie" type="password" placeholder="From hoppie.nl/acars">
       <label>Callsign override (blank = use SimBrief's)</label><input id="s-cs">
+      <label>VATSIM ID (CID, optional: finds you even under another callsign)</label><input id="s-cid" inputmode="numeric" placeholder="Filled in automatically once you're found">
     </div>
     <div class="card">
       <h3>Alerts and map</h3>
@@ -270,6 +295,7 @@
       <div class="hint" id="s-keymsg">Keys stay on this PC.</div>
       <div class="hint" id="s-usage"></div>
       <label style="margin-top:12px"><input type="checkbox" id="s-ail" style="width:auto"> Listen to ATC (calls to my callsign only)</label>
+      <label><input type="checkbox" id="s-rec" style="width:auto"> Record the radio while I fly, for playback (no key needed, kept 30 minutes, never uploaded)</label>
       <label>Headset or speakers that play vPilot</label><select id="s-aildev"><option value="">Windows default output</option></select>
       <label><input type="checkbox" id="s-aiauto" style="width:auto"> After a correct readback, set the squawk, altitude, heading, speed and next frequency</label>
       <div class="stat" style="margin-top:10px"><span>vPilot push-to-talk</span><span id="s-vpbtn">Not set</span></div>

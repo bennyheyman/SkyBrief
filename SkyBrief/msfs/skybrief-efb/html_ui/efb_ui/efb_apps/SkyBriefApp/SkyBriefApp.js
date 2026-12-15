@@ -18,21 +18,37 @@
       super(props);
       this.rootRef = FSComponent.createRef();
       this.frameRef = FSComponent.createRef();
+      this.msgRef = FSComponent.createRef();
+      this.subRef = FSComponent.createRef();
+      this.errRef = FSComponent.createRef();
+      this.retryRef = FSComponent.createRef();
       this.online = false;
+      this.ready = false;
       this.timer = null;
+      this.waitTimer = null;
+      this.lastError = "";
+      this.onMessage = this.onMessage.bind(this);
     }
     render() {
       return FSComponent.buildComponent("div", { class: "skybrief-efb", ref: this.rootRef },
+        FSComponent.buildComponent("iframe", { ref: this.frameRef }),
         FSComponent.buildComponent("div", { class: "sb-offline" },
           FSComponent.buildComponent("div", { class: "sb-logo" },
             FSComponent.buildComponent("span", { class: "g" }, "SKY"),
             FSComponent.buildComponent("span", { class: "m" }, "BRIEF")),
-          FSComponent.buildComponent("div", null, "SkyBrief isn't running."),
-          FSComponent.buildComponent("div", { class: "sb-dim" },
-            "Start it on your PC, or turn on auto-start. This page connects by itself.")),
-        FSComponent.buildComponent("iframe", { ref: this.frameRef }));
+          FSComponent.buildComponent("div", { ref: this.msgRef }, "SkyBrief isn't running."),
+          FSComponent.buildComponent("div", { class: "sb-dim", ref: this.subRef },
+            "Start it on your PC, or turn on auto-start. This page connects by itself."),
+          FSComponent.buildComponent("div", { class: "sb-err", ref: this.errRef }),
+          FSComponent.buildComponent("button", { class: "sb-retry", ref: this.retryRef }, "Try again")));
     }
-    onAfterRender() { this.check(); this.startTimer(); }
+    onAfterRender() {
+      var self = this;
+      window.addEventListener("message", this.onMessage);
+      this.retryRef.instance.addEventListener("click", function () { self.load(); });
+      this.check();
+      this.startTimer();
+    }
     onResume() { this.check(); this.startTimer(); }
     onPause() { clearInterval(this.timer); this.timer = null; }
     onUpdate() { }
@@ -41,6 +57,41 @@
     startTimer() {
       var self = this;
       if (!this.timer) this.timer = setInterval(function () { self.check(); }, 5000);
+    }
+    say(main, sub) {
+      this.msgRef.instance.textContent = main;
+      this.subRef.instance.textContent = sub;
+    }
+    onMessage(e) {
+      var d = e && e.data;
+      if (!d || typeof d !== "object" || !d.skybrief) return;
+      if (d.skybrief === "ready") {
+        this.ready = true;
+        clearTimeout(this.waitTimer);
+        this.rootRef.instance.classList.remove("failed");
+        this.rootRef.instance.classList.add("ready");
+      } else if (d.skybrief === "error") {
+        this.lastError = (this.lastError ? this.lastError + "\n" : "") + d.message;
+        this.errRef.instance.textContent = this.lastError;
+        if (!this.ready) this.fail();
+      }
+    }
+    fail() {
+      this.rootRef.instance.classList.remove("ready");
+      this.rootRef.instance.classList.add("failed");
+      this.say("SkyBrief couldn't start on the EFB.",
+        "It's running on your PC, but the sim's tablet couldn't show it. Please send a photo of this screen to #help on the SkyBrief Discord. Meanwhile, open SkyBrief on your PC or a tablet.");
+      if (!this.lastError) this.errRef.instance.textContent = "No error was reported. The page didn't finish loading within 20 seconds.";
+    }
+    load() {
+      var self = this;
+      this.ready = false;
+      this.lastError = "";
+      this.rootRef.instance.classList.remove("ready"); this.rootRef.instance.classList.remove("failed");
+      this.say("Connecting to SkyBrief…", "One moment.");
+      this.frameRef.instance.src = BASE + "/?mode=efb&t=" + Date.now();
+      clearTimeout(this.waitTimer);
+      this.waitTimer = setTimeout(function () { if (!self.ready) self.fail(); }, 20000);
     }
     check() {
       var self = this;
@@ -54,10 +105,22 @@
     setOnline(ok) {
       if (ok === this.online) return;
       this.online = ok;
-      this.rootRef.instance.classList.toggle("online", ok);
-      if (ok) this.frameRef.instance.src = BASE + "/?mode=efb&t=" + Date.now();
+      if (ok) {
+        this.load();
+      } else {
+        clearTimeout(this.waitTimer);
+        this.ready = false;
+        this.rootRef.instance.classList.remove("ready"); this.rootRef.instance.classList.remove("failed");
+        this.frameRef.instance.src = "about:blank";
+        this.say("SkyBrief isn't running.", "Start it on your PC, or turn on auto-start. This page connects by itself.");
+      }
     }
-    destroy() { this.onPause(); if (super.destroy) super.destroy(); }
+    destroy() {
+      this.onPause();
+      clearTimeout(this.waitTimer);
+      window.removeEventListener("message", this.onMessage);
+      if (super.destroy) super.destroy();
+    }
   }
 
   class SkyBriefApp {
@@ -81,7 +144,7 @@
     get efbSettingsManager() { return this._efbSettingsManager; }
     get notificationManager() { return this._notificationManager; }
     get onboardingManager() { return this._onboardingManager; }
-    getVersion() { return "0.2.0"; }
+    getVersion() { return "0.6.1"; }
     getIsSearchable() { return true; }
     getIsFavoritable() { return true; }
     install() {

@@ -49,7 +49,14 @@ OFP = {
 
 def _ctl(cs, fac, freq, name, atis=None):
     return {"callsign": cs, "facility": fac, "frequency": freq, "name": name,
-            "text_atis": atis or [f"{name} - sample controller"], "logon_time": "2026-12-11T15:00:00Z"}
+            "text_atis": atis or [f"{name} - sample controller"], "logon_time": _logon(cs)}
+
+
+def _logon(cs):
+    """Demo controllers have been online for a believable while (5 min to about 3 h)."""
+    import time, zlib
+    mins = 5 + zlib.crc32(cs.encode()) % 175
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - mins * 60))
 
 
 VATSIM = {

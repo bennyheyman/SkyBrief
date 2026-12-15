@@ -9,15 +9,102 @@
   },
   "inibuilds_global_jet": {
     "name": "iniBuilds Global Jet (Global 6000)",
-    "match": ["global jet", "global 6000", "inibuilds global"],
+    "match": [
+      "global jet",
+      "global 6000",
+      "inibuilds global"
+    ],
     "bank_limit": 35,
     "gear_limit": 200,
-    "flaps": [["UP", null], ["0", 225], ["6", 210], ["16", 210], ["30", 185]],
+    "flaps": [
+      [
+        "UP",
+        null
+      ],
+      [
+        "0",
+        225
+      ],
+      [
+        "6",
+        210
+      ],
+      [
+        "16",
+        210
+      ],
+      [
+        "30",
+        185
+      ]
+    ],
     "landing_flaps_index": 4,
     "unverified": true
   },
-  "citation_sovereign": {"name": "Cessna Citation Sovereign", "match": ["sovereign", "c680"], "bank_limit": 35, "gear_limit": null, "flaps": null},
-  "praetor_600": {"name": "Embraer Praetor 600", "match": ["praetor"], "bank_limit": 35, "gear_limit": null, "flaps": null},
-  "phenom_300": {"name": "Embraer Phenom 300", "match": ["phenom 300", "phenom"], "bank_limit": 35, "gear_limit": null, "flaps": null},
-  "citation_x": {"name": "Cessna Citation X", "match": ["citation x", "c750"], "bank_limit": 35, "gear_limit": null, "flaps": null}
+  "citation_sovereign": {
+    "name": "Cessna Citation Sovereign",
+    "match": [
+      "sovereign",
+      "c680"
+    ],
+    "bank_limit": 35,
+    "gear_limit": null,
+    "flaps": null
+  },
+  "praetor_600": {
+    "name": "Embraer Praetor 600",
+    "match": [
+      "praetor"
+    ],
+    "bank_limit": 35,
+    "gear_limit": null,
+    "flaps": null
+  },
+  "phenom_300": {
+    "name": "Embraer Phenom 300",
+    "match": [
+      "phenom 300",
+      "phenom"
+    ],
+    "bank_limit": 35,
+    "gear_limit": null,
+    "flaps": null
+  },
+  "citation_x": {
+    "name": "Cessna Citation X",
+    "match": [
+      "citation x",
+      "c750"
+    ],
+    "bank_limit": 35,
+    "gear_limit": null,
+    "flaps": null
+  },
+  "cirrus_sf50": {
+    "name": "Cirrus SF50 Vision Jet",
+    "match": [
+      "vision jet",
+      "sf50",
+      "sf-50",
+      "cirrus vision"
+    ],
+    "bank_limit": 35,
+    "gear_limit": 210,
+    "flaps": [
+      [
+        "UP",
+        null
+      ],
+      [
+        "50%",
+        190
+      ],
+      [
+        "100%",
+        150
+      ]
+    ],
+    "landing_flaps_index": 2,
+    "transition_alt": 18000
+  }
 }

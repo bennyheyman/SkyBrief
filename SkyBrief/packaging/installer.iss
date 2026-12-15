@@ -1,7 +1,7 @@
 ; Inno Setup script for SkyBrief-Setup-<version>.exe
-; Build: iscc /DAppVersion=0.6.0 packaging\installer.iss   (after PyInstaller has made dist\SkyBrief)
+; Build: iscc /DAppVersion=0.6.1 packaging\installer.iss   (after PyInstaller has made dist\SkyBrief)
 #ifndef AppVersion
-  #define AppVersion "0.6.0"
+  #define AppVersion "0.6.1"
 #endif
 
 [Setup]

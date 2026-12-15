@@ -86,7 +86,7 @@ in Settings → AI features. To publish the website and account features, see cl
   Website and accounts (needs `wrangler dev` in `cloud`): `python tools/stress_cloud.py`.
 - The printable setup guide is `docs/SkyBrief-Setup-Packet.pdf`, built by `docs/packet/build_packet.py`.
 - After editing `static/src/app.js`, rebuild the in-sim-safe copy:
-  `npx esbuild@0.24 static/src/app.js --target=es2017 --outfile=static/app.js`
+  `npx esbuild@0.24 static/src/app.js --target=es2016 --outfile=static/app.js`
 - **Toolbar button:** compile it once with the MSFS 2024 SDK (`python msfs_setup.py build-panel`) and commit
   `msfs/skybrief-ingamepanel/InGamePanels/InGamePanel_SkyBriefPanel.spb`, so the installer can include it.
 - **Release:** set `VERSION` in `account.py`, update `CHANGELOG.md`, then push a tag:

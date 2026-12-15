@@ -22,7 +22,7 @@ import paths
 HERE = paths.APP_DIR
 DATA = paths.DATA
 STATE_PATH = paths.data("account.json")
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 DEFAULT_CLOUD = "https://skybrief.bennyeheyman.workers.dev"   # your Cloudflare site (change if you get your own domain)
 

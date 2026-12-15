@@ -27,7 +27,7 @@ VOCAB = """gear up down flaps heading altitude flight level climb descend and ma
 negative change flc arm approach nav navigation autopilot on off engage disconnect the autothrottle squawk tune com
 standby active decimal point minimums set altimeter standard qnh baro v r rotate one two three four five six seven
 eight nine niner zero ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty
-forty fifty sixty seventy eighty ninety hundred thousand""".split()
+forty fifty sixty seventy eighty ninety hundred thousand say again replay repeat last""".split()
 
 status = {"state": "off", "error": "", "device": "", "button": None, "binding": None, "last_heard": "",
           "vp_device": "", "vp_button": None, "vp_key": "", "vp_state": "off"}

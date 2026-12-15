@@ -192,6 +192,8 @@ class Recorder:
         f["vatsim"] = self.vatsim_seen
         f["atc"] = self.atc
         f.pop("_flags", None)
+        if not f.get("status"):
+            f["status"] = "diverted" if f.get("planned_arr") and f.get("arr") and f["arr"] != f["planned_arr"] else "complete"
         save(f)
         for fn in on_saved:
             try:
@@ -201,6 +203,29 @@ class Recorder:
                 pass
         self.flight = None
         self.landed_at = None
+
+    def abort(self, reason):
+        """The flight ended without a landing (the sim closed, or you quit to the menu mid-air).
+        Save what we have as Incomplete instead of losing it."""
+        f = self.flight
+        if not f:
+            return None
+        now = time.time()
+        f["minutes"] = round((now - f["t0"]) / 60)
+        last = self.prev or {}
+        if f.get("fuel_start_lbs") is not None and last.get("fuel_lbs") is not None:
+            f["fuel_used_lbs"] = round(f["fuel_start_lbs"] - last["fuel_lbs"])
+        f["vatsim"] = self.vatsim_seen
+        f["atc"] = self.atc
+        f["status"] = "incomplete"
+        f["remarks"] = (f.get("remarks") or reason)
+        if last:
+            self._event("Flight ended", last, reason)
+        f.pop("_flags", None)
+        save(f)
+        self.flight = None
+        self.landed_at = None
+        return f
 
     # called about once a minute by the app with VATSIM data
     def vatsim_tick(self, own, controllers, com_freqs):
@@ -241,7 +266,8 @@ def list_flights():
             with open(os.path.join(DIR, name), encoding="utf-8") as fh:
                 f = json.load(fh)
             out.append({k: f.get(k) for k in ("id", "takeoff_utc", "dep", "arr", "callsign", "aircraft", "minutes",
-                                               "landing", "vatsim", "atc", "fuel_used_lbs", "max_alt")})
+                                               "landing", "vatsim", "atc", "fuel_used_lbs", "max_alt", "status",
+                                               "remarks", "planned_arr")})
         except Exception:
             continue
     return out
@@ -251,6 +277,22 @@ def get_flight(fid):
     path = os.path.join(DIR, os.path.basename(fid) + ".json")
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
+
+
+STATUSES = ("complete", "diverted", "incomplete")
+
+
+def update_flight(fid, status=None, remarks=None):
+    """Change a flight's status (complete / diverted / incomplete) or your remarks about it."""
+    f = get_flight(fid)
+    if status is not None:
+        if status not in STATUSES:
+            raise ValueError("Status must be complete, diverted or incomplete.")
+        f["status"] = status
+    if remarks is not None:
+        f["remarks"] = str(remarks)[:2000]
+    save(f)
+    return f
 
 
 def delete_flight(fid):

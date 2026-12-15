@@ -78,10 +78,17 @@ def _load():
             p = line.split("|")
             if section == "Airports" and len(p) >= 6:
                 try:
-                    airports[p[0].upper()] = {"name": p[1], "lat": float(p[2]), "lon": float(p[3]),
-                                              "iata": p[4], "fir": p[5]}
+                    icao = p[0].upper()
+                    entry = {"name": p[1], "lat": float(p[2]), "lon": float(p[3]), "iata": p[4], "fir": p[5]}
                 except ValueError:
-                    pass
+                    continue
+                # Big airports appear more than once (KLAX: "Los Angeles Intl" / LAX, then "SOCAL Combined" / SCT).
+                # Keep the first, real airport, and remember every code so LAX_DEP and SCT_APP both map to KLAX.
+                if icao in airports:
+                    if entry["iata"]:
+                        airports[icao].setdefault("aliases", []).append(entry["iata"].upper())
+                else:
+                    airports[icao] = entry
             elif section == "FIRs" and len(p) >= 4:
                 icao, name, prefix, bid = p[0].upper(), p[1], p[2].upper(), p[3]
                 _fir_names.setdefault(bid, name)

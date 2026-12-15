@@ -27,6 +27,7 @@ def test_readback_check():
 def test_transmission_to_autofill(sent, monkeypatch):
     A.log.clear()
     A.pending.clear()
+    monkeypatch.setitem(A.settings, "enabled", True)
     monkeypatch.setattr(ai, "ready", lambda: {"listener": True, "assistant": True, "voice": True, "speech": True, "any": True, "all": True})
     A.ctx.update(callsign="N601GX", telephony="", fixes=[])
     monkeypatch.setattr(ai, "transcribe", lambda w, s, p="": "November six zero one golf x-ray, descend and maintain one one thousand, contact approach one two five point niner")
